@@ -1040,6 +1040,8 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   does not work with the memory engine (configuration reference, 7.0). »
 - `note.rack_loss_as_node` (aucun argument) : « The ceilings are kept after the loss of one node: losing
   a whole rack can only be planned for with rack-aware AZs in a single region. »
+- `note.no_shadow_without_device` (aucun argument) : « Shadow drives are left out: an in-memory
+  namespace that is not persisted writes to no device. » (ajouté le 2026-11-24, T23)
 - `note.no_instance` (`provider`, `region`, `region_label`) : « {provider}: no instance type of the
   catalog offered in {region_label} suits this workload. »
 - `note.unknown_provider` (`provider`) : « Unknown provider "{provider}" ignored. »
@@ -1063,3 +1065,78 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   T22 ; wellness T50).
 - T18 et T21, qui laissaient ces textes en anglais pour wellness, sont amendées, ainsi que T4 (réponse de
   l'API).
+
+## T23 — Shadow drives : volumes réseau chiffrés avec le nœud, recommandation qui évite le NVMe en trop
+
+- Demande de l'utilisateur (2026-11-24) : une case « shadow drives » dans les deux outils ; quand elle est
+  cochée, le choix de la machine évite que la taille des disques locaux fasse grossir le coût des shadow
+  drives, c'est-à-dire qu'il optimise le rapport disque ÷ reste du nœud pour ne pas surconsommer du
+  volume. Un shadow device Aerospike est un volume réseau persistant qui reçoit la copie de chaque
+  écriture d'un disque local éphémère (« add the persisted volume after the declaration of the
+  non-persisted volume on the same line » : `device /dev/nvme1n1 /dev/sdf`), « must be greater than or
+  equal to the size of the primary device », ne sert aucune lecture et « only needs to satisfy the write
+  IOPS requirements of your workload » (guide « Configure namespace storage », relu le 2026-11-24).
+- **Modèle.** Un volume par disque local, provisionné en Gio entiers, au moins aussi grand que le disque :
+  `Instance.ShadowGiB` = disques × ⌈Go du disque × 10⁹ ÷ 2³⁰ − 0,01⌉. La tolérance d'un centième de Gio
+  rend sa taille publiée à un disque publié en Gio et stocké en Go décimal au centième (3 000 Gio de Z3,
+  stockés 3 221,23 Go, relisent 3 000,0005 Gio : 3 000 Gio de volume, pas 3 001) ; un disque publié en
+  Go prend le Gio entier suivant (468 Go → 436 Gio, 937 → 873, 1 920 → 1 789). La capacité et les IOPS
+  du nœud ne changent pas : le volume ne sert aucune lecture, et ses écritures sont celles du disque.
+  **Aucun nombre de nœuds ne change** : les shadow drives chiffrent, elles ne dimensionnent pas.
+- **Prix de référence** (`catalog.json`, objet `shadow` de chaque fournisseur ; `ShadowPricesAsOf`
+  2026-11-24), un volume SSD équilibré par fournisseur, en US East comme les instances (`PricesRegion`),
+  le seul poste compté étant la capacité provisionnée, par Gio et par mois (tous trois facturent le Gio,
+  AWS l'appelant « GB = 1024³ bytes ») :
+  - AWS **EBS gp3**, us-east-1 : 0,08 $ par Gio-mois (page des tarifs EBS, exemple 1, et page « General
+    Purpose ») ; 3 000 IOPS et 125 Mo/s compris par volume ;
+  - Google **Hyperdisk Balanced**, us-east1 (South Carolina) : 0,000123288 $ par Gio-heure, soit 0,09 $ par
+    Gio-mois (page « Disk and image pricing », région South Carolina ; 0,08 en Iowa) ; 3 000 IOPS et
+    140 Mio/s compris ; pris en charge par C3, C4A et Z3 (doc Hyperdisk Balanced, « Machine series
+    support ») ;
+  - Azure **Premium SSD v2**, eastus : 0,00011 $ par Gio-heure (API Retail Prices, `Azure Premium SSD v2`,
+    compteur « Premium LRS Provisioned Capacity »), soit 0,0803 $ par Gio-mois ; 3 000 IOPS et 125 Mo/s
+    compris.
+  - Les performances provisionnées au-delà de la base comprise ne sont pas chiffrées : les écritures
+    qu'un disque du catalogue réplique (octets de chaque copie × défragmentation, répartis sur les
+    nœuds puis sur les disques) restent sous 125 Mo/s par volume sur les gabarits et les charges
+    vus (vecteur « huge » : environ 8 Mo/s par volume) ; à revoir si une charge les dépasse. Pas de
+    recherche live : comme un engagement, le volume est au prix de référence quelle que soit la région.
+- **La règle, partagée avec wellness** (sa décision T54) : avec les shadow drives, le taux horaire
+  d'un nœud dans le score de la recommandation (T21) et dans le choix de l'alternative confortable
+  devient `taux de la base + Gio des volumes × prix par Gio-mois ÷ 730` (`sizing.Rates.Hourly`, le même
+  ordre de calcul chez wellness pour les mêmes égalités) ; le score reste taux × nœuds × (1 + nœuds ÷
+  50), le nombre de nœuds celui de T21. Un type qui a plus de NVMe que la charge n'en demande perd ainsi
+  contre un type plus maigre un peu plus cher par lui-même : c'est l'optimisation demandée, par le
+  coût, sans règle de ratio à part. Le coût mensuel d'une configuration gagne `shadow` = Gio × prix ×
+  nœuds × clusters, dans le total.
+- **API** (changement additif) : `workload.shadow` (booléen, faux par défaut, préremplissable par l'URL,
+  T10) ; sans device à répliquer (moteur mémoire non persisté), `Bounded` l'éteint et la réponse le dit
+  dans `notes` par `note.no_shadow_without_device` (la réécriture d'une option, pas une borne : pas
+  dans `clamps`, T18) ; `workload.shadow` normalisé dans la réponse. Chaque ligne, alternatives
+  comprises, gagne `shadow` `{type, label, gib_month, iops, mbps, volumes, gib, hourly, as_of}`
+  (absent sans shadow drives) et `cost.shadow` (0 sans). `/api/defaults` : `providers[].shadow` et
+  `shadow_as_of`. Un wellness plus ancien n'envoie pas le champ : rien ne change pour lui.
+- **Interface** : case « Shadow drives » dans la charge, montrée quand les enregistrements atteignent un
+  disque (moteur device, ou mémoire persistée) ; sous le coût de chaque ligne, « shadow $N · k×G Gio
+  <volume> » avec le prix et sa date en infobulle ; le texte de la comparaison dit la règle ; la note des
+  prix nomme les volumes et leur date quand la case est cochée.
+- **Tests** : `TestShadowGiB` (table tenue en deux copies, `TestShadowGiBSharedWithTheSizer` chez wellness),
+  `TestEveryProviderHasAShadowVolume`, `TestShadowDrivesWeighInTheRecommendation`,
+  `TestShadowDrivesNeedADevice` (modèle et plan), `TestShadowDrivesArePricedAndRecommendedOn` ; le test
+  de parité (T19) compare aussi les volumes avec `internal/sizing/shadow.json` de wellness, quand il
+  existe ; les vecteurs communs (`wellness-requests.jsonl`, T21) portent désormais `"shadow":false`,
+  le même octet pour octet dans les deux dépôts.
+- **Effets** : rien sans la case. Exemple par défaut avec la case : mêmes types et nombres de nœuds
+  (les IOPS dimensionnent, que les r6id n'ont pas), volumes de 838 $ (AWS i8g.xlarge × 12, 873 Gio
+  chacun), 405 $ (Google c3-standard-22-lssd × 3, 4 × 375 Gio) et 1 293 $ par mois (Azure L8as_v3 × 9,
+  1 789 Gio) ; totaux 13 474, 7 858 et 5 393 $. Avec 90 % de lectures servies par un cache, en US East,
+  AWS recommande r6id.xlarge × 15 (13 237 $/mois volumes compris) au lieu de i4i.xlarge × 12 (12 634 $
+  sans volumes, 13 472 avec).
+- **Limites** : un seul type de volume par fournisseur, au prix de référence ; la performance
+  provisionnée au-delà de la base n'est pas chiffrée (ni vérifiée contre les écritures) ; la prise en
+  charge du Premium SSD v2 par les Lsv3 et Lasv3 est supposée (stockage Premium pris en charge) ; les
+  snapshots et le trafic des volumes ne sont pas comptés.
+- La liste « Dimensionnement partagé » des deux `CLAUDE.md` gagne la ligne des shadow drives (sizer
+  T23 ; wellness T54). T22 est amendée (code nouveau). Déployer le sizer d'abord, puis wellness ; les
+  deux ordres sont sûrs (un wellness nouveau face à un sizer ancien envoie un champ ignoré et ne
+  reçoit ni `shadow` ni `cost.shadow`, lus 0).

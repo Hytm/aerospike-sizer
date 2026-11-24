@@ -149,9 +149,21 @@ type Generic struct {
 // Cost is the monthly cost of a configuration, list prices.
 type Cost struct {
 	Compute  float64 `json:"compute"` // every cluster
+	Shadow   float64 `json:"shadow"`  // the shadow volumes of every node, every cluster; 0 without shadow drives (T23)
 	Network  float64 `json:"network"`
 	Total    float64 `json:"total"`
 	Clusters int     `json:"clusters"` // one per region with XDR
+}
+
+// Shadow is what a node's shadow drives cost (decision T23): one persistent network volume per
+// local drive, in whole GiB, at least as large as the drive, at the provider's reference price per
+// GiB-month in US East (catalog.ShadowPricesAsOf), the only charge counted.
+type Shadow struct {
+	catalog.ShadowVolume
+	Volumes int     `json:"volumes"` // per node: the drives
+	GiB     float64 `json:"gib"`     // per node, every volume
+	Hourly  float64 `json:"hourly"`  // per node, in the recommendation score
+	AsOf    string  `json:"as_of"`   // date the price was read
 }
 
 // Row is a configuration of the comparison.
@@ -165,6 +177,7 @@ type Row struct {
 	Fit      sizing.Fit       `json:"fit"`
 	Price    pricing.Quote    `json:"price"`
 	Cost     Cost             `json:"cost"`
+	Shadow   *Shadow          `json:"shadow,omitempty"` // the shadow volumes of a node, with shadow drives (T23)
 	// Alternative is the cheapest instance type that fits comfortably with as many nodes, offered
 	// when this configuration is tight or insufficient and another shape solves it.
 	Alternative *Row `json:"alternative,omitempty"`
@@ -215,6 +228,17 @@ type computation struct {
 	traffic network.Traffic
 	quoter  Quoter
 	basis   catalog.Basis
+	shadow  bool // the drives are mirrored to shadow volumes, priced with the nodes (T23)
+}
+
+// rates returns what a node of the provider is priced on for the recommendation and the
+// alternative: the basis, and the provider's shadow volume with shadow drives.
+func (c computation) rates(p *catalog.Provider) sizing.Rates {
+	r := sizing.Rates{Basis: c.basis}
+	if c.shadow {
+		r.Shadow = &p.Shadow
+	}
+	return r
 }
 
 // Compute answers a request.
@@ -228,7 +252,7 @@ func Compute(req Request, q Quoter) Response {
 	detail := sizing.Detailed(w, h)
 	h = h.ForDemand(detail) // the RAM ceiling of a memory namespace follows its records
 	pr, prNotes := req.Pricing.normalize()
-	c := computation{demand: detail.Amounts, hyp: h, layout: s.Layout(w.RF), traffic: network.Estimate(s, w.Grown(h)), quoter: q, basis: pr.Basis}
+	c := computation{demand: detail.Amounts, hyp: h, layout: s.Layout(w.RF), traffic: network.Estimate(s, w.Grown(h)), quoter: q, basis: pr.Basis, shadow: w.Shadow}
 
 	g := sizing.Size(c.demand, node, h, c.layout)
 	explained := g.Explained(w, detail, node, h, c.layout)
@@ -254,7 +278,7 @@ func Compute(req Request, q Quoter) Response {
 		NoteMessages: []sizing.Message{},
 		Clamps:       clamps,
 	}
-	for _, m := range slices.Concat(prNotes, indexNotes(req.Workload, w)) {
+	for _, m := range slices.Concat(prNotes, indexNotes(req.Workload, w), shadowNotes(req.Workload, w)) {
 		resp.note(m)
 	}
 	if h.Loss == sizing.RackLoss && c.layout.Racks == 1 {
@@ -266,7 +290,7 @@ func Compute(req Request, q Quoter) Response {
 			continue
 		}
 		region, _ := p.Region(pr.Regions[p.Key])
-		o, ok := sizing.Recommend(p.Offered(region.ID), c.demand, h, c.layout, c.basis)
+		o, ok := sizing.Recommend(p.Offered(region.ID), c.demand, h, c.layout, c.rates(p))
 		if !ok {
 			resp.note(sizing.Note("note.no_instance", sizing.Args{"provider": p.Label, "region": region.ID, "region_label": region.Label}))
 			continue
@@ -309,6 +333,16 @@ func indexNotes(asked, w sizing.Workload) []sizing.Message {
 	return nil
 }
 
+// shadowNotes say that shadow drives asked without a device to mirror are left out: the memory
+// engine without persistence writes to no drive, so Bounded turns them off. A rewrite of an
+// option, not a bound on a number: a note, not a clamp (T18).
+func shadowNotes(asked, w sizing.Workload) []sizing.Message {
+	if asked.Shadow && !w.Shadow {
+		return []sizing.Message{sizing.Note("note.no_shadow_without_device", nil)}
+	}
+	return nil
+}
+
 // row evaluates a configuration, with a comfortable alternative among the types its region offers
 // when it does not fit well. A topology issue (too few nodes, uneven racks) is the node count's: no
 // other shape solves it.
@@ -317,7 +351,7 @@ func (c computation) row(id string, auto bool, p *catalog.Provider, region catal
 	if r.Fit.Status == sizing.OK {
 		return r
 	}
-	if alt, ok := sizing.Comfortable(p.Offered(region.ID), c.demand, c.hyp, c.layout, nodes, c.basis); ok && alt.Name != inst.Name {
+	if alt, ok := sizing.Comfortable(p.Offered(region.ID), c.demand, c.hyp, c.layout, nodes, c.rates(p)); ok && alt.Name != inst.Name {
 		a := c.evaluate(id+"/alt", false, p, region, alt, nodes)
 		r.Alternative = &a
 	}
@@ -327,12 +361,21 @@ func (c computation) row(id string, auto bool, p *catalog.Provider, region catal
 func (c computation) evaluate(id string, auto bool, p *catalog.Provider, region catalog.Region, inst catalog.Instance, nodes int) Row {
 	price := c.quote(p.Key, region.ID, inst)
 	cost := Cost{Compute: price.Hourly * float64(nodes) * catalog.HoursPerMonth * float64(c.traffic.Clusters), Network: c.traffic.Costs[p.Key], Clusters: c.traffic.Clusters}
-	cost.Total = cost.Compute + cost.Network
-	return Row{
+	r := Row{
 		ID: id, Auto: auto, Provider: p.Key, Region: region, Instance: inst, Nodes: nodes,
 		Fit:   sizing.Evaluate(c.demand, sizing.OfInstance(inst), nodes, c.hyp, c.layout),
-		Price: price, Cost: cost,
+		Price: price,
 	}
+	if c.shadow {
+		// The volumes are priced at the reference, whatever the region, like a commitment: no live
+		// source is read for them.
+		gib := inst.ShadowGiB()
+		r.Shadow = &Shadow{ShadowVolume: p.Shadow, Volumes: inst.Drives, GiB: gib, Hourly: p.Shadow.Hourly(gib), AsOf: catalog.ShadowPricesAsOf}
+		cost.Shadow = gib * p.Shadow.GiBMonth * float64(nodes) * float64(c.traffic.Clusters)
+	}
+	cost.Total = cost.Compute + cost.Shadow + cost.Network
+	r.Cost = cost
+	return r
 }
 
 // quote prices one node on the basis: on demand, live where the quoter looks it up; with a one-year

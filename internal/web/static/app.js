@@ -20,6 +20,7 @@
   var ratesAsOf = "";    // date of the default network rates
   var livePrices = {};   // provider key → this server looks its prices up live
   var pricesTerms = {};  // provider key → the one-year commitment priced (catalog.PricesTerms)
+  var shadowAsOf = "";   // date of the reference prices of the shadow volumes
   var tight = 0.85;      // load above which a resource is tight (sizing.TightLoad)
   var tolerance = 1e-12; // relative error of the arithmetic a load may carry (sizing.RatioTolerance)
   var req = null;        // the form: workload, node, hypotheses, network
@@ -115,7 +116,8 @@
     return {
       az: n.mode === "az", region: n.mode === "region", rack: rack, active: active, local: rack && n.local_read,
       activeRack: engaged, coLocated: engaged && n.client_placement === "single", compression: n.xdr_compression,
-      memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0
+      memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0,
+      onDevice: w.engine === "device" || w.persist // records reach a drive: a shadow device can mirror it
     };
   }
 
@@ -242,7 +244,7 @@
     renderRows(r);
     // The inputs the server moved into their bounds, with what it used instead.
     $("clamps").innerHTML = (r.clamps || []).map(function (c) { return '<div class="notice warn small">' + esc(c.note) + "</div>"; }).join("");
-    $("pricesNote").textContent = pricesNote(r.pricing.basis);
+    $("pricesNote").textContent = pricesNote(r.pricing.basis, r.workload.shadow);
     $("notes").innerHTML = r.notes.map(function (n) { return '<div class="notice warn small">' + esc(n) + "</div>"; }).join("");
     if (!addNodesTouched && r.generic.nodes) $("addNodes").value = r.generic.nodes;
   }
@@ -405,7 +407,8 @@
       if (u === undefined) return '<span>' + res.label + '</span><span></span><span class="pct">—</span>';
       return "<span>" + res.label + "</span>" + gauge(u, h[res.ceiling], row.fit.load[res.key]) + '<span class="pct">' + pct(u) + "</span>";
     }).join("");
-    var c = row.cost;
+    var c = row.cost, sh = row.shadow;
+    var shadow = sh ? '<div class="small muted" title="One ' + esc(sh.label) + ' volume per drive, in whole GiB, at least as large as the drive, at the US East reference price of $' + sh.gib_month + ' per GiB-month read on ' + esc(sh.as_of) + '; the baseline performance it includes (' + count(sh.iops) + ' IOPS, ' + sh.mbps + ' MB/s) is not exceeded">shadow ' + usd(c.shadow) + " · " + sh.volumes + "×" + count(sh.gib / sh.volumes) + " GiB " + esc(sh.label) + "</div>" : "";
     return '<tr class="' + (alt ? "alt" : "") + (isBest ? " choice" : "") + '">' +
       "<td><strong>" + esc(i.name) + "</strong>" + tags +
       '<div class="small muted">' + i.vcpu + " vCPU · " + i.ram_gib + " GiB · " + i.drives + "×" + i.drive_gb + " GB NVMe · " + count(i.iops) + " IOPS" + (i.arch === "arm64" ? " · arm64" : "") + "</div>" +
@@ -417,6 +420,7 @@
       '<td class="num">$' + row.price.hourly.toFixed(3) + '<div class="small">' + priceSource(row, p) + "</div></td>" +
       '<td class="num"><div class="cost">' + usd(c.total) + "</div>" +
       '<div class="small muted">compute ' + usd(c.compute) + (c.clusters > 1 ? " (" + c.clusters + " clusters)" : "") + "</div>" +
+      shadow +
       '<div class="small muted">network ' + usd(c.network) + "</div>" +
       '<div class="small muted">' + usd(c.total * 12) + "/year</div></td>" +
       '<td><button class="btn icon danger" type="button" data-remove="' + esc(row.id) + '" title="Remove">✕</button></td></tr>';
@@ -598,16 +602,24 @@
   }
 
   // pricesNote says which prices apply: one-year commitments are reference prices only; on demand,
-  // this server reads some live and falls back on the reference otherwise.
-  function pricesNote(basis) {
+  // this server reads some live and falls back on the reference otherwise; shadow volumes are
+  // always at the reference.
+  function pricesNote(basis, shadow) {
+    var note;
     if (basis === "commitment_1y") {
-      return "Prices: 1-year commitment list prices in US East read on " + pricesAsOf + ", whatever the region (AWS " + pricesTerms.aws +
+      note = "Prices: 1-year commitment list prices in US East read on " + pricesAsOf + ", whatever the region (AWS " + pricesTerms.aws +
         ", or EC2 Instance Savings Plan where AWS sells no reserved instance; Azure " + pricesTerms.azure + "; Google Cloud " + pricesTerms.gcp + "): no live source publishes them.";
+    } else {
+      var live = providers.filter(function (p) { return livePrices[p.key]; }).map(function (p) { return p.label; });
+      var reference = "the reference on-demand list price in US East read on " + pricesAsOf;
+      note = !live.length ? "Prices: " + reference + " applies to every configuration (live lookups are off on this server)."
+        : "Prices: " + live.join(" and ") + " are read live for the chosen region (AWS price list, Azure Retail Prices API); otherwise, and for the other providers, " + reference + " applies.";
     }
-    var live = providers.filter(function (p) { return livePrices[p.key]; }).map(function (p) { return p.label; });
-    var reference = "the reference on-demand list price in US East read on " + pricesAsOf;
-    if (!live.length) return "Prices: " + reference + " applies to every configuration (live lookups are off on this server).";
-    return "Prices: " + live.join(" and ") + " are read live for the chosen region (AWS price list, Azure Retail Prices API); otherwise, and for the other providers, " + reference + " applies.";
+    if (shadow) {
+      note += " Shadow volumes: US East reference prices per GiB-month read on " + shadowAsOf + " (" +
+        providers.map(function (p) { return p.label + " " + p.shadow.label + " $" + p.shadow.gib_month; }).join(", ") + "), whatever the region.";
+    }
+    return note;
   }
 
   // ---- Start ----
@@ -620,12 +632,13 @@
     ratesAsOf = d.rates_as_of || "";
     livePrices = d.live_prices || {};
     pricesTerms = d.prices_terms || {};
+    shadowAsOf = d.shadow_as_of || "";
     tight = (d.thresholds && d.thresholds.tight) || tight;
     tolerance = (d.thresholds && d.thresholds.tolerance) || tolerance;
     req = clone(defaults);
     delete req.auto;
     auto = defaults.auto.slice();
-    $("pricesNote").textContent = pricesNote(defaults.pricing.basis);
+    $("pricesNote").textContent = pricesNote(defaults.pricing.basis, defaults.workload.shadow);
     buildPricing();
     document.querySelectorAll(".ratesAsOf").forEach(function (el) { el.textContent = ratesAsOf; });
     $("addProvider").innerHTML = options(providers, function (p) { return p.key; }, function (p) { return p.label; });

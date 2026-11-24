@@ -4,6 +4,13 @@
   "label": "AWS",
   "color": "#FF9900",
   "default_region": "eu-west-3",
+  "shadow": {
+   "type": "gp3",
+   "label": "EBS gp3",
+   "gib_month": 0.08,
+   "iops": 3000,
+   "mbps": 125
+  },
   "regions": [
    {
     "id": "us-east-1",
@@ -1155,6 +1162,13 @@
   "label": "Google Cloud",
   "color": "#4285F4",
   "default_region": "europe-west1",
+  "shadow": {
+   "type": "hyperdisk-balanced",
+   "label": "Hyperdisk Balanced",
+   "gib_month": 0.09,
+   "iops": 3000,
+   "mbps": 140
+  },
   "regions": [
    {
     "id": "us-central1",
@@ -1781,6 +1795,13 @@
   "label": "Microsoft Azure",
   "color": "#0078D4",
   "default_region": "francecentral",
+  "shadow": {
+   "type": "premium-ssd-v2",
+   "label": "Premium SSD v2",
+   "gib_month": 0.0803,
+   "iops": 3000,
+   "mbps": 125
+  },
   "regions": [
    {
     "id": "eastus",

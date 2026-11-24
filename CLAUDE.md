@@ -75,6 +75,13 @@ locale (`make ci`), et on n'en ajoute pas.
     petit score prix de référence × nœuds × (1 + nœuds ÷ 50), à égalité le moins de nœuds puis le nom ;
     wellness classe au prix d'un engagement d'un an en US East et le transmet au sizer (`pricing`) ; le
     sizer seul ouvre au prix à la demande (sizer T5, T21 ; wellness T23, T49) ;
+  - shadow drives (option, désactivée par défaut) : un volume réseau persistant par disque local, en Gio
+    entiers, au moins aussi grand que le disque (⌈Go × 10⁹ ÷ 2³⁰ − 0,01⌉), au prix de référence US East
+    par Gio-mois d'un volume SSD équilibré (AWS EBS gp3 0,08, Google Hyperdisk Balanced 0,09, Azure
+    Premium SSD v2 0,0803, relus le 2026-11-24), la capacité seule ; le taux horaire du score et de
+    l'alternative devient taux de la base + Gio × prix ÷ 730 ; le coût gagne les volumes ; aucun nombre
+    de nœuds ne change ; sans device (mémoire non persistée), l'option s'éteint avec une note ; wellness
+    la préremplit quand la configuration du cluster a des shadow devices (sizer T23 ; wellness T54) ;
   - textes du sizer : chaque explication, contrôle et note de l'API porte un code et ses valeurs, que
     wellness rédige en français et en anglais (repli sur l'anglais du sizer pour un code inconnu) ; un
     code ne change jamais de sens (sizer T22 ; wellness T50) ;

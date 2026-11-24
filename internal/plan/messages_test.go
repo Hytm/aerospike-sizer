@@ -72,6 +72,7 @@ var messageScenarios = map[string]func(*Request){
 		r.Auto = []string{"aws"}
 		r.Pricing = Pricing{Basis: "reserved", Regions: map[string]string{"aws": "mars-1"}}
 	},
+	"shadow drives without a device": func(r *Request) { r.Workload.Engine, r.Workload.Shadow = sizing.Memory, true },
 }
 
 // Every text of the answer comes with its message, one for one: a text emitted without a code

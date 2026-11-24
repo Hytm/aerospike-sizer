@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Hytm/aerospike-sizer/internal/catalog"
+	"github.com/Hytm/aerospike-sizer/internal/network"
 	"github.com/Hytm/aerospike-sizer/internal/pricing"
 	"github.com/Hytm/aerospike-sizer/internal/sizing"
 )
@@ -147,5 +148,101 @@ func TestWellnessRequestsGetWellnessPicks(t *testing.T) {
 	}
 	if len(seen) != len(want) {
 		t.Errorf("%d vectors, want %d", len(seen), len(want))
+	}
+}
+
+// With shadow drives (T23), every row prices the shadow volumes of its nodes, one per drive in
+// whole GiB at the provider's reference rate, in its cost and in the recommendation: AWS turns to a
+// leaner type than the i8g.xlarge it recommends without them, and the alternative of a tight row
+// is the cheapest comfortable type volumes included.
+func TestShadowDrivesArePricedAndRecommendedOn(t *testing.T) {
+	req := DefaultRequest()
+	req.Workload.Shadow = true
+	resp := Compute(req, referenceQuoter{})
+	if !resp.Workload.Shadow || len(resp.Notes) != 0 || len(resp.Rows) != 3 {
+		t.Fatalf("shadow %v, notes %q, %d rows", resp.Workload.Shadow, resp.Notes, len(resp.Rows))
+	}
+	plain := Compute(DefaultRequest(), referenceQuoter{})
+	for i, r := range resp.Rows {
+		p, _ := catalog.Get(r.Provider)
+		gib := r.Instance.ShadowGiB()
+		if r.Shadow == nil || r.Shadow.Volumes != r.Instance.Drives || r.Shadow.GiB != gib || r.Shadow.GiBMonth != p.Shadow.GiBMonth ||
+			r.Shadow.Hourly != p.Shadow.Hourly(gib) || r.Shadow.AsOf != catalog.ShadowPricesAsOf || r.Shadow.Label != p.Shadow.Label {
+			t.Errorf("%s: shadow %+v", r.Provider, r.Shadow)
+		}
+		want := gib * p.Shadow.GiBMonth * float64(r.Nodes)
+		if !near(r.Cost.Shadow, want, 1e-6) || !near(r.Cost.Total, r.Cost.Compute+r.Cost.Shadow+r.Cost.Network, 1e-6) || r.Cost.Shadow <= 0 {
+			t.Errorf("%s: cost %+v, want %v of shadow volumes", r.Provider, r.Cost, want)
+		}
+		// The instance price itself does not change: the volumes are a cost of their own.
+		if r.Price != plain.Rows[i].Price {
+			t.Errorf("%s: price %+v, without shadow drives %+v", r.Provider, r.Price, plain.Rows[i].Price)
+		}
+	}
+	if plain.Rows[0].Shadow != nil || plain.Rows[0].Cost.Shadow != 0 {
+		t.Errorf("without shadow drives: %+v, cost %+v", plain.Rows[0].Shadow, plain.Rows[0].Cost)
+	}
+	// The default example is bound by its device IOPS, which the lean r6id lack: the types stay.
+	// With 90 % of the reads served by a cache, in US East, AWS recommends i4i.xlarge (937 GB) × 12
+	// without shadow drives and r6id.xlarge (237 GB) × 15 with them: a little more compute, far
+	// less of volumes, $13,237 a month against $13,472 for the i4i with theirs.
+	cached := DefaultRequest()
+	cached.Hypotheses.CacheHit = 0.9
+	cached.Pricing.Regions = catalog.PricesRegion
+	was := Compute(cached, referenceQuoter{}).Rows[0]
+	cached.Workload.Shadow = true
+	aws := Compute(cached, referenceQuoter{}).Rows[0]
+	if was.Instance.Name != "i4i.xlarge" || was.Nodes != 12 || aws.Instance.Name != "r6id.xlarge" || aws.Nodes != 15 || aws.Fit.Status != sizing.OK {
+		t.Errorf("AWS cached: %s × %d (%s), was %s × %d", aws.Instance.Name, aws.Nodes, aws.Fit.Status, was.Instance.Name, was.Nodes)
+	}
+	if lean, fat := aws.Cost.Total, was.Cost.Total+was.Instance.ShadowGiB()*0.08*float64(was.Nodes); !near(lean, 13237, 1) || !near(fat, 13472, 1) || lean >= fat {
+		t.Errorf("AWS cached: $%.0f with r6id.xlarge, $%.0f with i4i.xlarge and its volumes", lean, fat)
+	}
+
+	// A tight row's alternative is the cheapest comfortable type, volumes included, and every
+	// cluster of an XDR deployment carries its volumes.
+	req.Auto = nil
+	req.Workload.ReadsPerSec = 50000
+	req.Network.Mode, req.Network.Regions = network.MultiRegion, 2
+	req.Rows = []RowRequest{{ID: "r1", Provider: "aws", Region: "eu-west-3", Instance: "i4i.2xlarge", Nodes: 3}}
+	resp = Compute(req, referenceQuoter{})
+	r := resp.Rows[0]
+	if r.Fit.Status != sizing.Tight || r.Alternative == nil || r.Alternative.Shadow == nil || r.Alternative.Cost.Shadow <= 0 {
+		t.Fatalf("row %+v, alternative %+v", r, r.Alternative)
+	}
+	if want := r.Instance.ShadowGiB() * 0.08 * 3 * 2; !near(r.Cost.Shadow, want, 1e-6) || r.Cost.Clusters != 2 {
+		t.Errorf("cost %+v, want %v of shadow volumes over 2 clusters", r.Cost, want)
+	}
+	p, _ := catalog.Get("aws")
+	rates := sizing.Rates{Basis: catalog.OnDemand, Shadow: &p.Shadow}
+	for _, inst := range p.Offered("eu-west-3") {
+		if sizing.Evaluate(resp.Generic.Demand.Amounts, sizing.OfInstance(inst), 3, resp.Hypotheses, resp.Layout).Status == sizing.OK && rates.Hourly(inst) < rates.Hourly(r.Alternative.Instance) {
+			t.Errorf("alternative %s: %s is comfortable and cheaper with its volumes", r.Alternative.Instance.Name, inst.Name)
+		}
+	}
+}
+
+// Shadow drives without a device to mirror are left out with a note: the memory engine without
+// persistence; persisted, the memory engine keeps them.
+func TestShadowDrivesNeedADeviceInThePlan(t *testing.T) {
+	req := DefaultRequest()
+	req.Auto = []string{"aws"}
+	req.Workload.Engine, req.Workload.Shadow = sizing.Memory, true
+	resp := Compute(req, referenceQuoter{})
+	want := "Shadow drives are left out: an in-memory namespace that is not persisted writes to no device."
+	if resp.Workload.Shadow || len(resp.Notes) != 1 || resp.Notes[0] != want || len(resp.Clamps) != 0 || resp.Rows[0].Shadow != nil || resp.Rows[0].Cost.Shadow != 0 {
+		t.Errorf("shadow %v, notes %q, clamps %+v, row shadow %+v", resp.Workload.Shadow, resp.Notes, resp.Clamps, resp.Rows[0].Shadow)
+	}
+	req.Workload.Persist = true
+	resp = Compute(req, referenceQuoter{})
+	if !resp.Workload.Shadow || len(resp.Notes) != 0 || resp.Rows[0].Shadow == nil || resp.Rows[0].Cost.Shadow <= 0 {
+		t.Errorf("persisted: shadow %v, notes %q, row shadow %+v", resp.Workload.Shadow, resp.Notes, resp.Rows[0].Shadow)
+	}
+	// The generic node count never follows the shadow drives.
+	req.Workload.Engine, req.Workload.Persist = sizing.Device, false
+	with := Compute(req, referenceQuoter{})
+	req.Workload.Shadow = false
+	if without := Compute(req, referenceQuoter{}); with.Generic.Nodes != without.Generic.Nodes || with.Generic.Demand != without.Generic.Demand {
+		t.Errorf("generic %d nodes with shadow drives, %d without", with.Generic.Nodes, without.Generic.Nodes)
 	}
 }

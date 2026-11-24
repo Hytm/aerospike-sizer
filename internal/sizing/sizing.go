@@ -40,6 +40,11 @@ type Workload struct {
 	RF           int      `json:"rf"`
 	Engine       Engine   `json:"engine"`
 	Persist      bool     `json:"persist"` // memory engine: records are also written to a device
+	// Shadow tells that every drive is mirrored to a shadow device, a persistent network volume at
+	// least as large (decision T23): the configurations are then priced with those volumes, which
+	// weigh in the recommendation against types with more NVMe than the workload needs. It never
+	// changes a node count. Off without a device (the memory engine, not persisted; noted).
+	Shadow bool `json:"shadow"`
 	// IndexOn is the primary index placement; in RAM with the memory engine (noted). An index on pmem
 	// is planned in RAM, no catalog instance having pmem (T18).
 	IndexOn Placement `json:"index_on"`
@@ -109,6 +114,9 @@ func (w Workload) Bounded() (Workload, []Clamp) {
 	if w.Engine != Memory {
 		w.Engine = Device
 		w.Persist = false
+	}
+	if !w.OnDevice() {
+		w.Shadow = false // nothing to mirror
 	}
 	// index-type flash does not work with storage-engine memory (configuration reference, 7.0).
 	if w.IndexOn != OnFlash || w.Engine == Memory {

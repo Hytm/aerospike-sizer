@@ -49,7 +49,11 @@ What it computes:
   (Retail Prices API) prices are read live in the chosen region, reference prices otherwise; 1-year
   commitment prices are the US East reference. The catalog holds the same instance types and figures
   as Aerospike Wellness's: AWS i4i, i7ie, i8g, i3en, r6id and im4gn; Google Cloud C4A, C3 and Z3; Azure
-  Lsv3 and Lasv3. The Arm types (i8g, im4gn, C4A) are marked arm64.
+  Lsv3 and Lasv3. The Arm types (i8g, im4gn, C4A) are marked arm64. With **shadow drives** (a workload
+  option), each NVMe drive is mirrored to a persistent network volume at least as large (EBS gp3,
+  Hyperdisk Balanced, Premium SSD v2), priced on its capacity at the US East reference rate and added to
+  the node's price in the recommendation, so that a type with more NVMe than the workload needs loses
+  to a leaner one; node counts never change.
 
 The form can be prefilled from the URL, one parameter per field named as in the API
 (`/?workload.objects=4e9&workload.index_on=flash&hypotheses.growth=0.2`, or

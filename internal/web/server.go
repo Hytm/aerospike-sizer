@@ -168,6 +168,7 @@ func (s *Server) defaults(w http.ResponseWriter, r *http.Request) {
 		"prices_as_of":  catalog.PricesAsOf,
 		"prices_region": catalog.PricesRegion,
 		"prices_terms":  catalog.PricesTerms,
+		"shadow_as_of":  catalog.ShadowPricesAsOf,
 		"rates_as_of":   network.RatesAsOf,
 		"thresholds":    map[string]float64{"tight": sizing.TightLoad, "tolerance": sizing.RatioTolerance},
 		"version":       buildinfo.Version,

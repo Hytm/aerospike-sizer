@@ -86,6 +86,10 @@ func TestPagesAndAssets(t *testing.T) {
 	if want := `data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>`; !strings.Contains(body, want) || !strings.Contains(body, `id="pricing"`) {
 		t.Errorf("home: no pricing basis %s", want)
 	}
+	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
+	if want := `<label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow">`; !strings.Contains(body, want) {
+		t.Errorf("home: no %s input", want)
+	}
 	// The notes of the inputs the server bounded have their place under the prefill notice.
 	if !strings.Contains(body, `<div id="clamps"></div>`) {
 		t.Errorf("home: no place for the clamp notes")
@@ -117,12 +121,18 @@ func TestDefaults(t *testing.T) {
 		PricesAsOf  string             `json:"prices_as_of"`
 		PricesTerms map[string]string  `json:"prices_terms"`
 		RatesAsOf   string             `json:"rates_as_of"`
+		ShadowAsOf  string             `json:"shadow_as_of"`
 	}
 	if err := json.Unmarshal([]byte(body), &d); err != nil {
 		t.Fatal(err)
 	}
 	if d.Request.Workload.RF != 2 || len(d.Providers) != 3 || len(d.Request.Auto) != 3 || d.Thresholds["tight"] != sizing.TightLoad || d.Thresholds["tolerance"] != sizing.RatioTolerance || d.PricesAsOf == "" || d.RatesAsOf == "" {
 		t.Errorf("defaults = %+v", d)
+	}
+	// The form opens without shadow drives; each provider carries its shadow volume and its price,
+	// dated apart from the instance prices (T23).
+	if d.Request.Workload.Shadow || d.ShadowAsOf != catalog.ShadowPricesAsOf || !strings.Contains(body, `"shadow":{"type":"gp3","label":"EBS gp3","gib_month":0.08,"iops":3000,"mbps":125}`) {
+		t.Errorf("shadow drives %v, prices read on %q: %s", d.Request.Workload.Shadow, d.ShadowAsOf, body)
 	}
 	// The form opens on demand, each provider's recommendation in its default region, and names the
 	// one-year terms of every provider for the other basis (T21).

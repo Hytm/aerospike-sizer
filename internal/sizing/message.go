@@ -191,6 +191,9 @@ var codes = map[string]codeSpec{
 	"note.rack_loss_as_node": {nil, false, func(Args, string) string {
 		return "The ceilings are kept after the loss of one node: losing a whole rack can only be planned for with rack-aware AZs in a single region."
 	}},
+	"note.no_shadow_without_device": {nil, false, func(Args, string) string {
+		return "Shadow drives are left out: an in-memory namespace that is not persisted writes to no device."
+	}},
 	"note.no_instance": {[]string{"provider", "region", "region_label"}, false, func(a Args, _ string) string {
 		return fmt.Sprintf("%s: no instance type of the catalog offered in %s suits this workload.", a.str("provider"), a.str("region_label"))
 	}},

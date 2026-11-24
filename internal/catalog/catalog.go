@@ -4,6 +4,7 @@ package catalog
 import (
 	_ "embed"
 	"encoding/json"
+	"math"
 	"slices"
 )
 
@@ -63,20 +64,53 @@ func (i Instance) RAMBytes() float64 { return i.RAMGiB * GiB }
 // StorageBytes returns the raw local NVMe capacity in bytes.
 func (i Instance) StorageBytes() float64 { return float64(i.Drives) * i.DriveGB * 1e9 }
 
+// driveGiBTolerance is the share of a GiB a drive may fall short of a whole number of GiB and
+// still be read as that number: a drive published in GiB and stored in decimal GB to the hundredth
+// (3,000 GiB are 3,221.23 GB, which read back 3,000.0005 GiB) takes a shadow volume of its
+// published size, not one GiB more.
+const driveGiBTolerance = 0.01
+
+// ShadowGiB returns the GiB of the shadow volumes of a node (decision T23): one volume per local
+// drive, provisioned in whole GiB, at least as large as the drive, as Aerospike requires of a
+// shadow device. aerospike-wellness counts the same (its Instance.ShadowGiB).
+func (i Instance) ShadowGiB() float64 {
+	return float64(i.Drives) * math.Ceil(i.DriveGB*1e9/GiB-driveGiBTolerance)
+}
+
 // Region is a provider region.
 type Region struct {
 	ID    string `json:"id"`
 	Label string `json:"label"`
 }
 
+// ShadowVolume is the persistent network volume a provider offers as the shadow device of a local
+// drive (decision T23): a balanced SSD volume with a baseline performance included in its capacity
+// price, enough for the writes a drive of the catalog mirrors to it.
+type ShadowVolume struct {
+	Type  string `json:"type"`  // gp3, hyperdisk-balanced, premium-ssd-v2
+	Label string `json:"label"` // as the provider names it
+	// GiBMonth is the reference price of one GiB for a month in PricesRegion (ShadowPricesAsOf),
+	// the only charge counted: the baseline IOPS and MBps (per volume) come with it, and the
+	// performance one may provision beyond them is not priced.
+	GiBMonth float64 `json:"gib_month"`
+	IOPS     float64 `json:"iops"`
+	MBps     float64 `json:"mbps"` // MB/s (MiB/s for Google)
+}
+
+// Hourly returns the price of a volume of gib for an hour: the monthly price over the hours of
+// a month, computed in this order in aerospike-wellness too, so that both tools meet the same
+// ties.
+func (v ShadowVolume) Hourly(gib float64) float64 { return gib * v.GiBMonth / HoursPerMonth }
+
 // Provider is a cloud provider with its regions and instance types (cheapest first).
 type Provider struct {
-	Key           string     `json:"key"`
-	Label         string     `json:"label"`
-	Color         string     `json:"color"`
-	DefaultRegion string     `json:"default_region"`
-	Regions       []Region   `json:"regions"`
-	Instances     []Instance `json:"instances"`
+	Key           string       `json:"key"`
+	Label         string       `json:"label"`
+	Color         string       `json:"color"`
+	DefaultRegion string       `json:"default_region"`
+	Shadow        ShadowVolume `json:"shadow"` // the shadow device volume of its drives (T23)
+	Regions       []Region     `json:"regions"`
+	Instances     []Instance   `json:"instances"`
 }
 
 // Region returns a region of the provider.
@@ -120,6 +154,11 @@ var Providers = mustProviders()
 // every one of them was checked against the providers' published prices then (decisions T6, T13,
 // T19 and T21).
 const PricesAsOf = "2026-11-19"
+
+// ShadowPricesAsOf is the date the reference prices of the shadow volumes were read, in
+// PricesRegion: AWS EBS pricing page (gp3), Google Cloud disk pricing page (Hyperdisk Balanced,
+// South Carolina), Azure Retail Prices API (Premium SSD v2, provisioned capacity) (decision T23).
+const ShadowPricesAsOf = "2026-11-24"
 
 // PricesRegion is the region whose public prices the reference holds, per provider (US East).
 var PricesRegion = map[string]string{"aws": "us-east-1", "azure": "eastus", "gcp": "us-east1"}

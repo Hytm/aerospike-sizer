@@ -77,6 +77,57 @@ func checkCommitment(t *testing.T, provider string, i Instance) {
 	}
 }
 
+// Every provider offers a shadow volume with a reference price (T23): a balanced SSD volume at a
+// price per GiB-month in the range the three providers publish, with the baseline performance
+// its price includes.
+func TestEveryProviderHasAShadowVolume(t *testing.T) {
+	for _, p := range Providers {
+		v := p.Shadow
+		if v.Type == "" || v.Label == "" || v.GiBMonth < 0.05 || v.GiBMonth > 0.2 || v.IOPS < 3000 || v.MBps < 125 {
+			t.Errorf("%s: shadow volume %+v", p.Key, v)
+		}
+		if got := v.Hourly(1000); got != 1000*v.GiBMonth/HoursPerMonth {
+			t.Errorf("%s: %v an hour for 1,000 GiB", p.Key, got)
+		}
+	}
+	if ShadowPricesAsOf == "" {
+		t.Error("no date for the shadow volume prices")
+	}
+}
+
+// A shadow volume is provisioned in whole GiB, one per drive, at least as large as the drive: a
+// drive published in GiB (Google) takes exactly that many, one in decimal GB the next whole GiB.
+// aerospike-wellness holds the same table (its TestShadowGiBSharedWithTheSizer).
+func TestShadowGiB(t *testing.T) {
+	want := map[string]float64{
+		"i4i.large": 436, "i4i.xlarge": 873, "i3en.2xlarge": 2 * 2329, "r6id.large": 110, "i8g.48xlarge": 12 * 3493,
+		"c4a-standard-4-lssd": 375, "c4a-highmem-72-lssd": 16 * 375, "c3-standard-8-lssd": 2 * 375,
+		"z3-highmem-8-highlssd": 3000, "z3-highmem-88-highlssd": 12 * 3000,
+		"L8s_v3": 1789, "L80as_v3": 10 * 1789,
+	}
+	for name, gib := range want {
+		found := false
+		for _, p := range Providers {
+			if i, ok := p.Instance(name); ok {
+				found = true
+				if got := i.ShadowGiB(); got != gib {
+					t.Errorf("%s: %v GiB of shadow volumes, want %v", name, got, gib)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: not in the catalog", name)
+		}
+	}
+	for _, p := range Providers {
+		for _, i := range p.Instances {
+			if gib := i.ShadowGiB(); gib*GiB < i.StorageBytes()-float64(i.Drives)*driveGiBTolerance*GiB || gib != math.Trunc(gib) || gib > i.StorageBytes()/GiB+float64(i.Drives) {
+				t.Errorf("%s: %v GiB of shadow volumes for %v B of drives", i.Name, gib, i.StorageBytes())
+			}
+		}
+	}
+}
+
 // A type without a one-year rate is priced on demand on either basis.
 func TestRateFallsBackOnDemand(t *testing.T) {
 	i := Instance{PriceHour: 1}

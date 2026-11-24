@@ -12,9 +12,9 @@ import (
 
 // TestCatalogMatchesWellness compares this catalog with aerospike-wellness's when its checkout sits
 // next to this one, or where WELLNESS_CATALOG names its catalog.json: the same types, shapes,
-// architecture and reference prices, on demand and with a one-year commitment (T21), and planning
-// IOPS equal to half its published write IOPS, or to its own figure without one (decision T19).
-// Without it, the test is skipped.
+// architecture and reference prices, on demand and with a one-year commitment (T21), planning
+// IOPS equal to half its published write IOPS, or to its own figure without one (decision T19), and
+// the same shadow volumes (T23). Without it, the test is skipped.
 func TestCatalogMatchesWellness(t *testing.T) {
 	path := cmp.Or(os.Getenv("WELLNESS_CATALOG"), filepath.Join("..", "..", "..", "aerospike-wellness", "internal", "sizing", "catalog.json"))
 	data, err := os.ReadFile(path)
@@ -48,6 +48,23 @@ func TestCatalogMatchesWellness(t *testing.T) {
 	}
 	if len(theirs) != ours {
 		t.Errorf("wellness lists %d types, this catalog %d", len(theirs), ours)
+	}
+	// The shadow volumes, from wellness's shadow.json next to its catalog (T23); none before its T54.
+	if data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "shadow.json")); err == nil {
+		var volumes map[string]ShadowVolume
+		if err := json.Unmarshal(data, &volumes); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range Providers {
+			if v, ok := volumes[p.Key]; !ok || v != p.Shadow {
+				t.Errorf("%s: shadow volume here %+v, wellness %+v", p.Key, p.Shadow, v)
+			}
+		}
+		if len(volumes) != len(Providers) {
+			t.Errorf("wellness prices shadow volumes for %d providers, this catalog for %d", len(volumes), len(Providers))
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
 	}
 	for _, w := range theirs {
 		p, ok := Get(w.Provider)

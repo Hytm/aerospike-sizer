@@ -107,23 +107,40 @@ type Option struct {
 // cluster (the aerospike-wellness penalty).
 const nodePenaltyPer = 50
 
+// Rates prices one node of a configuration for the recommendation and the alternative: the
+// reference hourly rate of the pricing basis (T21) plus, with shadow drives, the shadow volumes of
+// its drives at the provider's reference price (T23). aerospike-wellness ranks on the same sum.
+type Rates struct {
+	Basis  catalog.Basis
+	Shadow *catalog.ShadowVolume // nil without shadow drives
+}
+
+// Hourly returns the reference hourly rate of a node of the type.
+func (r Rates) Hourly(inst catalog.Instance) float64 {
+	rate := inst.Rate(r.Basis)
+	if r.Shadow != nil {
+		rate += r.Shadow.Hourly(inst.ShadowGiB())
+	}
+	return rate
+}
+
 // Recommend returns the recommended configuration among the instance types given, a provider's in
 // a region (decision T21, the rule aerospike-wellness applies too): the comfortable count of each
 // type (every load under TightLoad, the topology rules met), or, when no type is comfortable, the
-// count that holds; then the lowest score, the reference hourly rate of the basis × nodes × (1 +
-// nodes ÷ 50), so that dozens of small nodes do not win over a sensible cluster; on a tie, fewer
-// nodes, then the name, whatever the order of the types. ok is false when no instance type suits the
-// demand.
-func Recommend(insts []catalog.Instance, d Amounts, h Hypotheses, l Layout, b catalog.Basis) (Option, bool) {
+// count that holds; then the lowest score, the reference hourly rate of a node (Rates) × nodes ×
+// (1 + nodes ÷ 50), so that dozens of small nodes do not win over a sensible cluster; on a tie,
+// fewer nodes, then the name, whatever the order of the types. ok is false when no instance type
+// suits the demand.
+func Recommend(insts []catalog.Instance, d Amounts, h Hypotheses, l Layout, r Rates) (Option, bool) {
 	var comfortable, holding candidate
 	for _, inst := range insts {
 		s := Size(d, OfInstance(inst), h, l)
 		if s.Nodes == 0 {
 			continue
 		}
-		holding.consider(inst, s.Nodes, b)
+		holding.consider(inst, s.Nodes, r)
 		if n, ok := comfortableNodes(d, OfInstance(inst), h, l); ok {
-			comfortable.consider(inst, n, b)
+			comfortable.consider(inst, n, r)
 		}
 	}
 	if comfortable.found {
@@ -145,8 +162,8 @@ func score(rate float64, nodes int) float64 {
 	return rate * float64(nodes) * (1 + float64(nodes)/nodePenaltyPer)
 }
 
-func (c *candidate) consider(inst catalog.Instance, nodes int, b catalog.Basis) {
-	s := score(inst.Rate(b), nodes)
+func (c *candidate) consider(inst catalog.Instance, nodes int, r Rates) {
+	s := score(r.Hourly(inst), nodes)
 	if !c.found || s < c.score ||
 		s == c.score && (nodes < c.Nodes || nodes == c.Nodes && inst.Name < c.Instance.Name) {
 		*c = candidate{Option: Option{Instance: inst, Nodes: nodes}, score: s, found: true}
@@ -176,15 +193,15 @@ func comfortableNodes(d, node Amounts, h Hypotheses, l Layout) (int, bool) {
 
 // Comfortable returns the cheapest of the instance types given, a provider's in a region, that fits
 // comfortably with the given node count (every load under TightLoad, the topology rules met): the
-// lowest reference rate of the basis, on a tie the name, whatever the order of the types.
-func Comfortable(insts []catalog.Instance, d Amounts, h Hypotheses, l Layout, nodes int, b catalog.Basis) (catalog.Instance, bool) {
+// lowest reference rate of a node (Rates), on a tie the name, whatever the order of the types.
+func Comfortable(insts []catalog.Instance, d Amounts, h Hypotheses, l Layout, nodes int, r Rates) (catalog.Instance, bool) {
 	var best catalog.Instance
 	found := false
 	for _, inst := range insts {
 		if Evaluate(d, OfInstance(inst), nodes, h, l).Status != OK {
 			continue
 		}
-		if r := inst.Rate(b); !found || r < best.Rate(b) || r == best.Rate(b) && inst.Name < best.Name {
+		if rate := r.Hourly(inst); !found || rate < r.Hourly(best) || rate == r.Hourly(best) && inst.Name < best.Name {
 			best, found = inst, true
 		}
 	}

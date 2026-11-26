@@ -83,8 +83,24 @@ func Evaluate(d, node Amounts, nodes int, h Hypotheses, l Layout) Fit {
 	if len(f.Messages) == 0 {
 		f.Messages = append(f.Messages, message("check.comfortable", nil))
 	}
+	// A remark, never a grade: the recommendation may well hold one node per rack (T24).
+	if l.Sparse(nodes) {
+		f.Messages = append(f.Messages, message("check.sparse_racks", Args{"per_rack": l.NodesPerRack(nodes), "nodes": nodes, "racks": l.Racks, "min_per_rack": MinNodesPerRack, "best_per_rack": BestNodesPerRack}))
+	}
 	f.Checks = Texts(f.Messages)
 	return f
+}
+
+// Remarks returns the checks of the fit but the comfortable one: what is said of a node count that
+// was sized rather than chosen, the generic sizing's.
+func (f Fit) Remarks() []Message {
+	out := []Message{}
+	for _, m := range f.Messages {
+		if m.Code != "check.comfortable" {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // MaxLoad returns the highest load of the fit.

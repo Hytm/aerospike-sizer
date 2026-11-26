@@ -129,6 +129,10 @@ func TestDefaults(t *testing.T) {
 	if d.Request.Workload.RF != 2 || len(d.Providers) != 3 || len(d.Request.Auto) != 3 || d.Thresholds["tight"] != sizing.TightLoad || d.Thresholds["tolerance"] != sizing.RatioTolerance || d.PricesAsOf == "" || d.RatesAsOf == "" {
 		t.Errorf("defaults = %+v", d)
 	}
+	// The nodes a rack should hold, for the badge of the dense option (T24).
+	if d.Thresholds["min_per_rack"] != sizing.MinNodesPerRack || d.Thresholds["best_per_rack"] != sizing.BestNodesPerRack {
+		t.Errorf("thresholds = %v", d.Thresholds)
+	}
 	// The form opens without shadow drives; each provider carries its shadow volume and its price,
 	// dated apart from the instance prices (T23).
 	if d.Request.Workload.Shadow || d.ShadowAsOf != catalog.ShadowPricesAsOf || !strings.Contains(body, `"shadow":{"type":"gp3","label":"EBS gp3","gib_month":0.08,"iops":3000,"mbps":125}`) {

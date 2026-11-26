@@ -23,10 +23,12 @@
   var shadowAsOf = "";   // date of the reference prices of the shadow volumes
   var tight = 0.85;      // load above which a resource is tight (sizing.TightLoad)
   var tolerance = 1e-12; // relative error of the arithmetic a load may carry (sizing.RatioTolerance)
+  var minPerRack = 2;    // nodes a rack should hold at least (sizing.MinNodesPerRack)
+  var bestPerRack = 3;   // … and ideally (sizing.BestNodesPerRack): the floor of the dense option
   var req = null;        // the form: workload, node, hypotheses, network
   var rows = [];         // configurations added by the user
   var auto = [];         // providers whose recommended configuration is listed
-  var hiddenAlts = {};   // row id → its alternative was dismissed
+  var hidden = {};       // id of an alternative or of a dense option → dismissed
   var last = null;       // last answer
   var seq = 0, timer = null, poll = null, polls = 0, nextId = 1, addNodesTouched = false;
 
@@ -354,16 +356,32 @@
     });
   }
 
+  // completing lists the rows that complete a configuration, each with its kind, unless dismissed:
+  // its comfortable alternative, its dense option (at least 3 nodes per rack, under a
+  // recommendation that holds fewer than 2) and that option's own alternative.
+  function completing(row) {
+    var out = [];
+    if (row.alternative && !hidden[row.alternative.id]) out.push({ row: row.alternative, kind: "alt" });
+    if (row.dense && !hidden[row.dense.id]) out = out.concat([{ row: row.dense, kind: "dense" }], completing(row.dense));
+    return out;
+  }
+
+  // family is a configuration and the rows that complete it.
+  function family(row) { return [{ row: row, kind: "" }].concat(completing(row)); }
+
   // cheapest returns the configuration with the lowest monthly cost among those that fit comfortably.
   function cheapest(list) {
     var best = null;
     list.forEach(function (row) {
-      [row, row.alternative && !hiddenAlts[row.id] ? row.alternative : null].forEach(function (c) {
-        if (c && c.fit.status === "ok" && (!best || c.cost.total < best.cost.total)) best = c;
+      family(row).forEach(function (c) {
+        if (c.row.fit.status === "ok" && (!best || c.row.cost.total < best.cost.total)) best = c.row;
       });
     });
     return best;
   }
+
+  // perRack returns the nodes the least filled rack of a configuration holds.
+  function perRack(row) { return Math.floor(row.nodes / Math.max(1, last.layout.racks)); }
 
   function renderRows(r) {
     var active = document.activeElement;
@@ -377,8 +395,7 @@
         '<span class="muted small">' + list.length + " configuration" + (list.length > 1 ? "s" : "") +
         (low ? " · from " + usd(low.cost.total) + "/month" : "") + "</span></td></tr>";
       list.forEach(function (row) {
-        html += rowHTML(row, p, false, best);
-        if (row.alternative && !hiddenAlts[row.id]) html += rowHTML(row.alternative, p, true, best);
+        family(row).forEach(function (c) { html += rowHTML(c.row, p, c.kind, best); });
       });
     });
     $("rows").innerHTML = html || '<tr><td colspan="7" class="muted">No configuration: add one below.</td></tr>';
@@ -397,10 +414,13 @@
     return badge;
   }
 
-  function rowHTML(row, p, alt, best) {
+  // rowHTML draws a configuration; kind tells a row that completes another ("alt", "dense") from
+  // one of its own ("").
+  function rowHTML(row, p, kind, best) {
     var i = row.instance, h = last.hypotheses, isBest = best && best.id === row.id;
     var tags = (row.auto ? ' <span class="badge sev-info" title="Lowest reference price on the selected basis among the types its region offers, plus 2 % per node, every load under 85 %; follows the form">recommended</span>' : "") +
-      (alt ? ' <span class="badge sev-info" title="Cheapest instance type that fits comfortably with as many nodes">comfortable alternative</span>' : "") +
+      (kind === "alt" ? ' <span class="badge sev-info" title="Cheapest instance type that fits comfortably with as many nodes">comfortable alternative</span>' : "") +
+      (kind === "dense" ? ' <span class="badge sev-info" title="Sized by the same rule with at least ' + bestPerRack + ' nodes per rack: at least ' + minPerRack + ' per rack are recommended, ideally ' + bestPerRack + ', so that losing a node takes a smaller share of the cluster; the recommendation holds fewer">' + perRack(row) + ' per rack</span>' : "") +
       (isBest ? ' <span class="badge sev-ok" title="Lowest monthly cost among the configurations that fit comfortably">lowest cost</span>' : "");
     var usage = RESOURCES.map(function (res) {
       var u = row.fit.utilization[res.key];
@@ -409,7 +429,7 @@
     }).join("");
     var c = row.cost, sh = row.shadow;
     var shadow = sh ? '<div class="small muted" title="One ' + esc(sh.label) + ' volume per drive, in whole GiB, at least as large as the drive, at the US East reference price of $' + sh.gib_month + ' per GiB-month read on ' + esc(sh.as_of) + '; the baseline performance it includes (' + count(sh.iops) + ' IOPS, ' + sh.mbps + ' MB/s) is not exceeded">shadow ' + usd(c.shadow) + " · " + sh.volumes + "×" + count(sh.gib / sh.volumes) + " GiB " + esc(sh.label) + "</div>" : "";
-    return '<tr class="' + (alt ? "alt" : "") + (isBest ? " choice" : "") + '">' +
+    return '<tr class="' + (kind ? "alt" : "") + (isBest ? " choice" : "") + '">' +
       "<td><strong>" + esc(i.name) + "</strong>" + tags +
       '<div class="small muted">' + i.vcpu + " vCPU · " + i.ram_gib + " GiB · " + i.drives + "×" + i.drive_gb + " GB NVMe · " + count(i.iops) + " IOPS" + (i.arch === "arm64" ? " · arm64" : "") + "</div>" +
       '<div class="small muted">' + esc(row.region.label) + "</div></td>" +
@@ -431,19 +451,20 @@
   function findRow(id) {
     var found = null;
     (last ? last.rows : []).forEach(function (row) {
-      if (row.id === id) found = row;
-      if (row.alternative && row.alternative.id === id) found = row.alternative;
+      family(row).forEach(function (c) { if (c.row.id === id) found = c.row; });
     });
     return found;
   }
 
-  function parentOf(id) { return id.replace(/\/alt$/, ""); }
+  // parentOf returns the configuration a row completes: its id without the /alt and /dense parts.
+  function parentOf(id) { return id.replace(/(\/(alt|dense))+$/, ""); }
 
   function manualRow(row, nodes) {
     return { id: "r" + nextId++, provider: row.provider, region: row.region.id, instance: row.instance.name, nodes: nodes };
   }
 
-  // An edited recommendation or alternative becomes a configuration of its own, kept as entered.
+  // An edited recommendation, alternative or dense option becomes a configuration of its own, kept
+  // as entered.
   function setNodes(id, value) {
     var row = findRow(id), nodes = Math.max(1, parseInt(value, 10) || 1);
     if (!row) return;
@@ -451,7 +472,7 @@
       auto = auto.filter(function (k) { return k !== row.provider; });
       rows.unshift(manualRow(row, nodes));
     } else if (id !== parentOf(id)) {
-      hiddenAlts[parentOf(id)] = true;
+      hidden[id] = true;
       var at = rows.findIndex(function (r) { return r.id === parentOf(id); });
       rows.splice(at + 1, 0, manualRow(row, nodes));
     } else {
@@ -464,7 +485,7 @@
     var row = findRow(id);
     if (!row) return;
     if (row.auto) auto = auto.filter(function (k) { return k !== row.provider; });
-    else if (id !== parentOf(id)) hiddenAlts[parentOf(id)] = true;
+    else if (id !== parentOf(id)) hidden[id] = true;
     else rows = rows.filter(function (r) { return r.id !== id; });
     schedule(0);
   }
@@ -554,7 +575,7 @@
     req = clone(defaults);
     rows = [];
     auto = defaults.auto.slice();
-    hiddenAlts = {};
+    hidden = {};
     addNodesTouched = false;
     fillForm();
     changed();
@@ -635,6 +656,8 @@
     shadowAsOf = d.shadow_as_of || "";
     tight = (d.thresholds && d.thresholds.tight) || tight;
     tolerance = (d.thresholds && d.thresholds.tolerance) || tolerance;
+    minPerRack = (d.thresholds && d.thresholds.min_per_rack) || minPerRack;
+    bestPerRack = (d.thresholds && d.thresholds.best_per_rack) || bestPerRack;
     req = clone(defaults);
     delete req.auto;
     auto = defaults.auto.slice();

@@ -57,6 +57,9 @@ var argKinds = map[string]Kind{
 	"min_nodes":            KindCount,
 	"racks":                KindCount,
 	"azs":                  KindCount,
+	"per_rack":             KindCount,
+	"min_per_rack":         KindCount,
+	"best_per_rack":        KindCount,
 	"growth":               KindShare,
 	"fill":                 KindShare,
 	"load":                 KindShare,
@@ -177,6 +180,10 @@ var codes = map[string]codeSpec{
 		return fmt.Sprintf("%s tight: %s of the usable capacity.", capitalize(a.label()), units.Pct(a.num("load")))
 	}},
 	"check.comfortable": {nil, false, func(Args, string) string { return "Comfortable margin on storage, RAM, CPU and IOPS." }},
+	"check.sparse_racks": {[]string{"per_rack", "nodes", "racks", "min_per_rack", "best_per_rack"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Only %d node(s) per rack (%d over %d racks): at least %d per rack are recommended, ideally %d.",
+			a.int("per_rack"), a.int("nodes"), a.int("racks"), a.int("min_per_rack"), a.int("best_per_rack"))
+	}},
 
 	// Notes of the plan.
 	"note.unknown_pricing_basis": {[]string{"basis"}, false, func(a Args, _ string) string {

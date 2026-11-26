@@ -840,3 +840,99 @@ func TestShadowDrivesNeedADevice(t *testing.T) {
 		}
 	}
 }
+
+// A layout floors at RF+1, or at PerRack nodes in every rack when that is more; a count under
+// MinNodesPerRack in some rack is sparse, over several racks only (T24).
+func TestLayoutFloorsAndNodesPerRack(t *testing.T) {
+	if MinNodesPerRack != 2 || BestNodesPerRack != 3 {
+		t.Errorf("a rack holds %d nodes at least, %d at best: 2 and 3 as aerospike-wellness has it", MinNodesPerRack, BestNodesPerRack)
+	}
+	three, one := Layout{RF: 2, AZs: 3, Racks: 3}, Layout{RF: 2, AZs: 1, Racks: 1}
+	floors := []struct {
+		l    Layout
+		want int
+	}{
+		{three, 3}, {three.Dense(BestNodesPerRack), 9}, {Layout{RF: 8, AZs: 3, Racks: 3}.Dense(2), 9}, {Layout{RF: 8, AZs: 3, Racks: 3}.Dense(3), 9},
+		{one, 3}, {one.Dense(3), 3}, {Layout{RF: 1, AZs: 1, Racks: 1}.Dense(3), 3},
+	}
+	for _, c := range floors {
+		if got := c.l.MinNodes(); got != c.want {
+			t.Errorf("%+v: floor %d, want %d", c.l, got, c.want)
+		}
+	}
+	perRack := []struct {
+		l      Layout
+		nodes  int
+		want   int
+		sparse bool
+	}{
+		{three, 3, 1, true}, {three, 6, 2, false}, {three, 4, 1, true}, {three, 2, 0, true}, {three, 9, 3, false},
+		{one, 3, 3, false}, {one, 1, 1, false},
+	}
+	for _, c := range perRack {
+		if got := c.l.NodesPerRack(c.nodes); got != c.want || c.l.Sparse(c.nodes) != c.sparse {
+			t.Errorf("%d nodes over %d racks: %d per rack, sparse %v; want %d, %v", c.nodes, c.l.Racks, got, c.l.Sparse(c.nodes), c.want, c.sparse)
+		}
+	}
+	// The dense floor binds a count the resources leave under it, like the topology floor.
+	node := Amounts{Storage: 1e13, RAM: 1000 * catalog.GiB, CPU: 1000, IOPS: 1e7}
+	if s := Size(Amounts{Storage: 1e9}, node, DefaultHypotheses(), three.Dense(BestNodesPerRack)); s.Nodes != 9 || s.Binding != ByTopology || s.Need[ByTopology] != 9 || s.Rounded {
+		t.Errorf("sizing with 3 per rack = %+v", s)
+	}
+}
+
+// A count with fewer than two nodes in some rack gets a remark after its grades, which it never
+// changes: the recommendation may well hold one node per rack (T24).
+func TestEvaluateRemarksOnSparseRacks(t *testing.T) {
+	h := DefaultHypotheses()
+	node := Amounts{Storage: 1e13, RAM: 1000 * catalog.GiB, CPU: 1000, IOPS: 1e7}
+	d := Amounts{Storage: 1e9}
+	three := Layout{RF: 2, AZs: 3, Racks: 3}
+	sparse := "Only 1 node(s) per rack (3 over 3 racks): at least 2 per rack are recommended, ideally 3."
+	f := Evaluate(d, node, 3, h, three)
+	if f.Status != OK || !slices.Equal(f.Checks, []string{"Comfortable margin on storage, RAM, CPU and IOPS.", sparse}) {
+		t.Errorf("3 nodes over 3 racks: %s %q", f.Status, f.Checks)
+	}
+	if r := f.Remarks(); len(r) != 1 || r[0].Code != "check.sparse_racks" || r[0].Args["per_rack"] != 1.0 || r[0].Args["best_per_rack"] != 3.0 {
+		t.Errorf("remarks = %+v", r)
+	}
+	if f := Evaluate(d, node, 6, h, three); f.Status != OK || len(f.Checks) != 1 || len(f.Remarks()) != 0 {
+		t.Errorf("6 nodes over 3 racks: %s %q", f.Status, f.Checks)
+	}
+	if f := Evaluate(d, node, 3, h, Layout{RF: 2, AZs: 1, Racks: 1}); f.Status != OK || len(f.Checks) != 1 {
+		t.Errorf("3 nodes over one rack: %s %q", f.Status, f.Checks)
+	}
+	if f := Evaluate(d, node, 4, h, three); f.Status != Tight || len(f.Checks) != 2 || !strings.HasPrefix(f.Checks[0], "4 nodes do not split") || !strings.HasPrefix(f.Checks[1], "Only 1 node(s) per rack (4 over 3 racks)") {
+		t.Errorf("4 nodes over 3 racks: %s %q", f.Status, f.Checks)
+	}
+}
+
+// With the dense layout, the rule gives the best score among the configurations that fill every
+// rack with three nodes at least: comfortable on the layout of the cluster, never a better score
+// than the recommendation, which is chosen among more (T24).
+func TestRecommendWithADenseLayoutFillsEveryRack(t *testing.T) {
+	h := DefaultHypotheses()
+	p, _ := catalog.Get("gcp")
+	l := Layout{RF: 2, AZs: 3, Racks: 3}
+	d := DemandOf(workload(), h)
+	o, ok := Recommend(p.Instances, d, h, l, Rates{})
+	if !ok || !l.Sparse(o.Nodes) {
+		t.Fatalf("recommendation = %+v, %v: the test wants one node per rack", o, ok)
+	}
+	dense, ok := Recommend(p.Instances, d, h, l.Dense(BestNodesPerRack), Rates{})
+	if !ok || dense.Nodes < 9 || dense.Nodes%3 != 0 {
+		t.Fatalf("dense option = %+v, %v", dense, ok)
+	}
+	if f := Evaluate(d, OfInstance(dense.Instance), dense.Nodes, h, l); f.Status != OK || len(f.Remarks()) != 0 {
+		t.Errorf("the dense option must be comfortable on the cluster's layout: %+v", f)
+	}
+	best := score(dense.Instance.PriceHour, dense.Nodes)
+	if best < score(o.Instance.PriceHour, o.Nodes) {
+		t.Errorf("%s × %d scores %v, under the recommendation %s × %d", dense.Instance.Name, dense.Nodes, best, o.Instance.Name, o.Nodes)
+	}
+	for _, inst := range p.Instances {
+		if n, ok := comfortableNodes(d, OfInstance(inst), h, l.Dense(BestNodesPerRack)); ok && score(inst.PriceHour, n) < best-1e-9 {
+			t.Errorf("%s × %d scores %v, under %s × %d at %v", inst.Name, n, score(inst.PriceHour, n), dense.Instance.Name, dense.Nodes, best)
+		}
+	}
+}

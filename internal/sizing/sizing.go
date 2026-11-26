@@ -482,10 +482,38 @@ type Layout struct {
 	RF    int `json:"rf"`
 	AZs   int `json:"azs"`   // availability zones the nodes spread over (1 when not modelled)
 	Racks int `json:"racks"` // rack-aware racks, one per AZ (1 without rack awareness)
+	// PerRack is the fewest nodes every rack holds, 0 without such a floor: the layout the dense
+	// option is chosen with asks for BestNodesPerRack (T24). A configuration is evaluated on the
+	// layout without it, so that its checks quote the floor of the cluster, RF+1.
+	PerRack int `json:"per_rack"`
 }
 
-// MinNodes is the topology floor.
-func (l Layout) MinNodes() int { return l.RF + 1 }
+// MinNodes is the floor of the layout: RF+1 nodes, or PerRack nodes in every rack when that is more.
+func (l Layout) MinNodes() int { return max(l.RF+1, l.PerRack*max(l.Racks, 1)) }
+
+// Nodes a rack should hold (decision T24): a configuration with fewer than MinNodesPerRack in some
+// rack gets a remark, and a recommendation with fewer gets a dense option sized with
+// BestNodesPerRack in every rack at least. More nodes in a rack make the loss of one a smaller
+// share of the cluster, and a rolling restart lighter; the recommendation itself stays the best
+// score, were it one node per rack.
+const (
+	MinNodesPerRack  = 2
+	BestNodesPerRack = 3
+)
+
+// NodesPerRack returns the nodes the least filled rack holds: the nodes over the racks, rounded
+// down; the nodes themselves over one rack.
+func (l Layout) NodesPerRack(nodes int) int { return nodes / max(l.Racks, 1) }
+
+// Sparse tells whether a node count leaves some rack with fewer than MinNodesPerRack nodes. One
+// rack is never sparse: the rule is about racks, and RF+1 nodes are two at least.
+func (l Layout) Sparse(nodes int) bool { return l.Racks > 1 && l.NodesPerRack(nodes) < MinNodesPerRack }
+
+// Dense returns the layout with a floor of perRack nodes in every rack.
+func (l Layout) Dense(perRack int) Layout {
+	l.PerRack = perRack
+	return l
+}
 
 // Serving returns the nodes left to carry the load after the loss the hypotheses plan for: one
 // node, or one rack's worth of nodes (one node when racks are not modelled).

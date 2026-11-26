@@ -77,7 +77,8 @@ Choix techniques du sizer ; ils sont révisables. Une décision nouvelle s'ajout
   les types de sa région, à égalité le moins de nœuds puis le nom, la règle de wellness ;
   l'alternative est le type confortable le moins cher sur la même base.) Les alternatives sont
   recalculées à chaque requête : elles ne s'accumulent plus pendant la saisie comme dans l'ancienne
-  page.
+  page. (amendé le 2026-11-26, T24 : une recommandation à moins de 2 nœuds par rack reçoit une option
+  dense, la même règle avec un plancher de 3 nœuds par rack.)
 
 ## T6 — Prix live côté serveur
 
@@ -1033,6 +1034,10 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   usable ({parts}). »
 - `check.tight` (`resource`, `load`) : « {Resource} tight: {load} of the usable capacity. »
 - `check.comfortable` (aucun argument) : « Comfortable margin on storage, RAM, CPU and IOPS. »
+- `check.sparse_racks` (`per_rack`, `nodes`, `racks`, `min_per_rack`, `best_per_rack`) : « Only
+  {per_rack} node(s) per rack ({nodes} over {racks} racks): at least {min_per_rack} per rack are
+  recommended, ideally {best_per_rack}. » (ajouté le 2026-11-26, T24 ; une remarque après les remarques
+  d'adéquation, qui ne change pas le statut)
 - `note.unknown_pricing_basis` (`basis`) : « Unknown pricing basis "{basis}": on-demand prices used. »
 - `note.unknown_pricing_region` (`provider`, `region`, `default_region`, `default_region_label`) :
   « {provider}: unknown region "{region}" for the recommendation, {default_region_label} used instead. »
@@ -1140,3 +1145,63 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   T23 ; wellness T54). T22 est amendée (code nouveau). Déployer le sizer d'abord, puis wellness ; les
   deux ordres sont sûrs (un wellness nouveau face à un sizer ancien envoie un champ ignoré et ne
   reçoit ni `shadow` ni `cost.shadow`, lus 0).
+
+## T24 — Nœuds par rack : au moins 2 recommandés, 3 de préférence ; option dense sous une recommandation à un nœud par rack
+
+- Demande de l'utilisateur (2026-11-26) : toujours viser plus d'un nœud par rack, 3 de préférence, 2 au
+  moins ; une recommandation de dimensionnement, pas une contrainte : proposer la meilleure option même
+  à un nœud par rack, et ajouter une option à 2 ou 3 nœuds par rack.
+- Pourquoi : sur trois racks à un nœud chacun, la perte d'un nœud (ou un redémarrage glissant) retire un
+  tiers du cluster, que les deux nœuds restants reprennent (le N+1 le prévoit, mais chaque nœud est alors
+  taillé pour la moitié de la charge) ; à trois par rack, un neuvième. Plus de nœuds, plus petits :
+  relève plus légère, migrations plus courtes, une deuxième panne mieux absorbée.
+- **La règle** (`sizing.MinNodesPerRack` = 2, `sizing.BestNodesPerRack` = 3, partagée avec wellness,
+  sa T57) :
+  - la recommandation ne change pas : le meilleur score de T21, fût-il à un nœud par rack ;
+  - remarque : toute configuration (nœud générique, lignes recommandées ou ajoutées, alternatives, option
+    dense) dont le rack le moins garni compte moins de 2 nœuds (`Layout.NodesPerRack` : nœuds ÷ racks
+    arrondi à l'entier inférieur ; `Layout.Sparse`, sur plus d'un rack seulement) porte
+    `check.sparse_racks` après ses remarques d'adéquation, sans changer son statut : « Only 1 node(s)
+    per rack (3 over 3 racks): at least 2 per rack are recommended, ideally 3. » Le nombre générique
+    montre désormais ses remarques même quand il est confortable (`Fit.Remarks` : les remarques hors
+    « confortable »), ce qui ne change rien aux réponses d'avant, où un comptage confortable n'en avait
+    aucune ;
+  - option dense : une ligne recommandée à moins de 2 nœuds par rack reçoit `dense`, la configuration
+    que la même règle (T21 : nombre confortable, score, égalités, parmi les types de la région) donne
+    avec un plancher de 3 nœuds par rack (`Layout.Dense(3)` : `Layout.PerRack` = 3, `MinNodes` =
+    max(RF + 1, PerRack × racks), que `Size` compte comme plancher de topologie), évaluée sur la
+    disposition du cluster (sans plancher) comme toute ligne, avec son alternative confortable propre
+    quand elle n'est pas confortable (jamais quand un type confortable existe : confortable avec le
+    plancher, elle l'est sans) ; jamais quand la recommandation en a déjà 2 par rack (le minimum est
+    tenu), jamais sur un seul rack (pas de rack-awareness, une seule AZ, ou XDR : la règle parle de
+    racks, et RF + 1 nœuds en font déjà 2 au moins ; sans rack-awareness l'outil demande déjà un
+    rack-id par AZ) ;
+  - pas d'option à 2 par rack : « 2 ou 3 » se lit « le mieux, 3, dès que la recommandation en a moins
+    que le minimum, 2 » ; qui veut 6 nœuds édite le nombre de l'option, qui devient une ligne à lui.
+- **API** (changement additif) : `rows[].dense` (`id` = `<id>/dense`, `auto` faux, même région, son
+  `alternative` possible) ; `check.sparse_racks` dans `fit.checks` et `fit.messages` des lignes et dans
+  `generic.checks` et `generic.check_messages` (T22 amendée) ; `layout.per_rack` (0 : la disposition de
+  la réponse n'a jamais de plancher) ; `/api/defaults` : `thresholds.min_per_rack` et
+  `thresholds.best_per_rack` ; `pending` compte l'option dense et son alternative.
+- **Interface** : l'option sous la recommandation, badge « N per rack » (N = nœuds ÷ racks) avec la
+  règle en infobulle ; ✕ la retire, un nombre édité en fait une ligne à part ; « lowest cost » la
+  considère ; le texte de la comparaison dit la règle ; la remarque s'affiche sous l'adéquation de
+  chaque ligne et sous le nombre générique.
+- **Effets** : exemple par défaut : Google 3 × c3-standard-22-lssd (7 453 $/mois) reçoit 12 ×
+  c4a-highmem-4-lssd à 7 270 $/mois, moins cher au mois quoique de plus grand score (la pénalité de T21
+  vaut × 1,24 à 12 nœuds contre × 1,06 à 3) ; AWS (12 × i8g.xlarge, 4 par rack) et Azure (9 × L8as_v3, 3
+  par rack) rien. Charge minuscule (plancher RF + 1) : 9 nœuds du même type partout (AWS i8g.large 414 →
+  1 241 $/mois, Google c4a-standard-4-lssd 528 → 1 585, Azure L8as_v3 1 367 → 4 100). Perte d'un rack :
+  Google 9 × c4a-standard-8-lssd à 7 834 $. Base 1 an en US East (wellness) : Google 12 ×
+  c4a-highmem-4-lssd à 6 382 $ sous 3 × c3-standard-22-lssd à 6 421 $. Aucune recommandation ne change
+  de type ni de nombre de nœuds ; les vecteurs communs (T21) sont inchangés.
+- **Tests** : `TestLayoutFloorsAndNodesPerRack`, `TestEvaluateRemarksOnSparseRacks`,
+  `TestRecommendWithADenseLayoutFillsEveryRack` (modèle), `TestSparseRecommendationGetsADenseOption`,
+  `TestEveryTextHasACode` (parcourt `dense` et son alternative) et `TestDefaults` (seuils).
+- **wellness** (sa T57) : son panneau sizer affiche `dense` (badge « 3 nœuds par rack au moins ») et
+  rédige `check.sparse_racks` en français et en anglais ; sa propre comparaison de machines (sa T49)
+  garde la règle de T21 : la ligne commune du choix de la machine ne change pas.
+- Compatibilité : additif ; un wellness plus ancien ignore `dense` et `layout.per_rack` et garde
+  l'anglais du sizer pour le code nouveau. Déployer le sizer d'abord, puis wellness. La liste
+  « Dimensionnement partagé » des deux `CLAUDE.md` gagne la ligne des nœuds par rack ; T5 et T22 sont
+  amendées.

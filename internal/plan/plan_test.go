@@ -373,3 +373,48 @@ func TestIndexPlannedOtherwiseThanAskedIsNoted(t *testing.T) {
 		t.Errorf("index %v B, want %v; notes %q, clamps %+v", resp.Generic.Demand.Index, want, resp.Notes, resp.Clamps)
 	}
 }
+
+// A recommendation with one node per rack gets a dense option: the same rule with three nodes in
+// every rack at least, evaluated like any row, under the recommendation that stays the best score
+// (T24). With the form as it opens, Google's 3 × c3-standard-22-lssd get 12 × c4a-highmem-4-lssd,
+// which cost less a month (the score, not the cost, penalizes nodes); AWS and Azure hold 4 and 3
+// per rack.
+func TestSparseRecommendationGetsADenseOption(t *testing.T) {
+	resp := Compute(DefaultRequest(), referenceQuoter{})
+	if len(resp.Rows) != 3 || resp.Rows[0].Dense != nil || resp.Rows[2].Dense != nil {
+		t.Fatalf("rows = %+v", resp.Rows)
+	}
+	r := resp.Rows[1]
+	sparse := "Only 1 node(s) per rack (3 over 3 racks): at least 2 per rack are recommended, ideally 3."
+	if r.Instance.Name != "c3-standard-22-lssd" || r.Nodes != 3 || r.Fit.Status != sizing.OK || !slices.Contains(r.Fit.Checks, sparse) || r.Dense == nil {
+		t.Fatalf("gcp = %+v", r)
+	}
+	d := r.Dense
+	if d.ID != "auto-gcp/dense" || d.Auto || d.Instance.Name != "c4a-highmem-4-lssd" || d.Nodes != 12 || d.Fit.Status != sizing.OK ||
+		slices.Contains(d.Fit.Checks, sparse) || d.Alternative != nil || d.Dense != nil || d.Region.ID != r.Region.ID || d.Cost.Total >= r.Cost.Total {
+		t.Errorf("dense option = %+v", d)
+	}
+	// A tiny workload sits at the floor of three nodes everywhere: every provider gets its option,
+	// nine of the same type; the generic sizing carries the remark.
+	req := DefaultRequest()
+	req.Workload.Objects, req.Workload.ReadsPerSec, req.Workload.WritesPerSec = 1e3, 10, 1
+	resp = Compute(req, referenceQuoter{})
+	if resp.Generic.Nodes != 3 || !slices.Equal(resp.Generic.Checks, []string{sparse}) {
+		t.Errorf("generic = %d nodes, checks %q", resp.Generic.Nodes, resp.Generic.Checks)
+	}
+	for _, r := range resp.Rows {
+		if r.Nodes != 3 || r.Dense == nil || r.Dense.Nodes != 9 || r.Dense.Instance.Name != r.Instance.Name || r.Dense.Fit.Status != sizing.OK {
+			t.Errorf("%s: %s × %d, dense %+v", r.ID, r.Instance.Name, r.Nodes, r.Dense)
+		}
+	}
+	// One rack has no such rule; a pending price on the option alone keeps the answer pending.
+	req.Network.AZs = 1
+	for _, r := range Compute(req, referenceQuoter{}).Rows {
+		if r.Dense != nil || len(r.Fit.Checks) != 1 {
+			t.Errorf("one AZ: %s has a dense option %+v, checks %q", r.ID, r.Dense, r.Fit.Checks)
+		}
+	}
+	if resp := Compute(DefaultRequest(), referenceQuoter{pendingFor: "c4a-highmem-4-lssd"}); !resp.Pending || resp.Rows[1].Price.Source == pricing.Pending {
+		t.Errorf("pending %v, row price %+v", resp.Pending, resp.Rows[1].Price)
+	}
+}

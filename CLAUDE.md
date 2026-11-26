@@ -82,6 +82,12 @@ locale (`make ci`), et on n'en ajoute pas.
     l'alternative devient taux de la base + Gio × prix ÷ 730 ; le coût gagne les volumes ; aucun nombre
     de nœuds ne change ; sans device (mémoire non persistée), l'option s'éteint avec une note ; wellness
     la préremplit quand la configuration du cluster a des shadow devices (sizer T23 ; wellness T54) ;
+  - nœuds par rack : au moins 2 recommandés, 3 de préférence ; la recommandation reste le meilleur
+    score, fût-elle à un nœud par rack ; toute configuration dont le rack le moins garni (nœuds ÷
+    racks arrondi par défaut, sur plus d'un rack) compte moins de 2 nœuds porte la remarque
+    `check.sparse_racks` sans changer de statut ; une recommandation à moins de 2 par rack reçoit une
+    option dense (`dense`), la même règle avec un plancher de 3 nœuds par rack, que wellness affiche
+    (sizer T24 ; wellness T57) ;
   - textes du sizer : chaque explication, contrôle et note de l'API porte un code et ses valeurs, que
     wellness rédige en français et en anglais (repli sur l'anglais du sizer pour un code inconnu) ; un
     code ne change jamais de sens (sizer T22 ; wellness T50) ;

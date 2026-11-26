@@ -53,7 +53,10 @@ What it computes:
   option), each NVMe drive is mirrored to a persistent network volume at least as large (EBS gp3,
   Hyperdisk Balanced, Premium SSD v2), priced on its capacity at the US East reference rate and added to
   the node's price in the recommendation, so that a type with more NVMe than the workload needs loses
-  to a leaner one; node counts never change.
+  to a leaner one; node counts never change. **Nodes per rack**: Aerospike recommends at least 2 nodes
+  in every rack, ideally 3; a configuration that holds fewer is remarked on, and a recommendation that
+  holds fewer gets a second option sized by the same rule with at least 3 per rack (more, smaller
+  nodes), the recommendation itself staying the best score.
 
 The form can be prefilled from the URL, one parameter per field named as in the API
 (`/?workload.objects=4e9&workload.index_on=flash&hypotheses.growth=0.2`, or

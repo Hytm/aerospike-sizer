@@ -106,12 +106,8 @@ func TestEveryTextHasACode(t *testing.T) {
 		check(name+": explanation", g.ExplainMessages)
 		aligned(name+": generic checks", g.Checks, g.CheckMessages)
 		aligned(name+": notes", resp.Notes, resp.NoteMessages)
-		for _, r := range resp.Rows {
-			for _, row := range []*Row{&r, r.Alternative} {
-				if row != nil {
-					aligned(name+": "+row.ID, row.Fit.Checks, row.Fit.Messages)
-				}
-			}
+		for i := range resp.Rows {
+			resp.Rows[i].each(func(row *Row) { aligned(name+": "+row.ID, row.Fit.Checks, row.Fit.Messages) })
 		}
 	}
 	for _, c := range slices.Sorted(maps.Keys(sizing.Codes())) {

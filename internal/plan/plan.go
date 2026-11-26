@@ -181,6 +181,23 @@ type Row struct {
 	// Alternative is the cheapest instance type that fits comfortably with as many nodes, offered
 	// when this configuration is tight or insufficient and another shape solves it.
 	Alternative *Row `json:"alternative,omitempty"`
+	// Dense is the configuration the same rule gives with sizing.BestNodesPerRack nodes in every
+	// rack at least, more and smaller nodes, offered under a recommendation that holds fewer than
+	// sizing.MinNodesPerRack per rack (T24); it has an alternative of its own when it is not
+	// comfortable.
+	Dense *Row `json:"dense,omitempty"`
+}
+
+// each calls fn on the row and on those that complete it: its alternative, its dense option and
+// that option's alternative.
+func (r *Row) each(fn func(*Row)) {
+	fn(r)
+	if r.Alternative != nil {
+		fn(r.Alternative)
+	}
+	if r.Dense != nil {
+		r.Dense.each(fn)
+	}
 }
 
 // Response is what the interface shows.
@@ -261,9 +278,8 @@ func Compute(req Request, q Quoter) Response {
 	if g.Nodes > 0 {
 		fit := sizing.Evaluate(c.demand, node, g.Nodes, h, c.layout)
 		generic.Load = fit.Load
-		if fit.Status != sizing.OK {
-			generic.Checks, generic.CheckMessages = fit.Checks, fit.Messages
-		}
+		generic.CheckMessages = fit.Remarks()
+		generic.Checks = sizing.Texts(generic.CheckMessages)
 	}
 	resp := Response{
 		Generic:      generic,
@@ -295,7 +311,9 @@ func Compute(req Request, q Quoter) Response {
 			resp.note(sizing.Note("note.no_instance", sizing.Args{"provider": p.Label, "region": region.ID, "region_label": region.Label}))
 			continue
 		}
-		resp.Rows = append(resp.Rows, c.row("auto-"+p.Key, true, p, region, o.Instance, o.Nodes))
+		row := c.row("auto-"+p.Key, true, p, region, o.Instance, o.Nodes)
+		row.Dense = c.dense(row, p, region)
+		resp.Rows = append(resp.Rows, row)
 	}
 	for _, r := range req.Rows {
 		p, ok := catalog.Get(r.Provider)
@@ -315,11 +333,26 @@ func Compute(req Request, q Quoter) Response {
 		}
 		resp.Rows = append(resp.Rows, c.row(r.ID, false, p, region, inst, min(max(r.Nodes, 1), sizing.MaxNodes)))
 	}
-	for _, r := range resp.Rows {
-		resp.Pending = resp.Pending || r.Price.Source == pricing.Pending ||
-			(r.Alternative != nil && r.Alternative.Price.Source == pricing.Pending)
+	for i := range resp.Rows {
+		resp.Rows[i].each(func(r *Row) { resp.Pending = resp.Pending || r.Price.Source == pricing.Pending })
 	}
 	return resp
+}
+
+// dense returns the dense option of a recommendation that holds fewer than MinNodesPerRack nodes
+// in some rack (T24): the configuration the same rule gives with BestNodesPerRack in every rack at
+// least, evaluated on the layout of the cluster like any row; nil when the recommendation holds
+// enough, or when no type suits the demand with that floor.
+func (c computation) dense(r Row, p *catalog.Provider, region catalog.Region) *Row {
+	if !c.layout.Sparse(r.Nodes) {
+		return nil
+	}
+	o, ok := sizing.Recommend(p.Offered(region.ID), c.demand, c.hyp, c.layout.Dense(sizing.BestNodesPerRack), c.rates(p))
+	if !ok {
+		return nil
+	}
+	d := c.row(r.ID+"/dense", false, p, region, o.Instance, o.Nodes)
+	return &d
 }
 
 // indexNotes say how the primary index of a request is planned when it cannot be planned where it

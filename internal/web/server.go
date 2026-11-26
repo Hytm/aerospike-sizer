@@ -170,7 +170,7 @@ func (s *Server) defaults(w http.ResponseWriter, r *http.Request) {
 		"prices_terms":  catalog.PricesTerms,
 		"shadow_as_of":  catalog.ShadowPricesAsOf,
 		"rates_as_of":   network.RatesAsOf,
-		"thresholds":    map[string]float64{"tight": sizing.TightLoad, "tolerance": sizing.RatioTolerance},
+		"thresholds":    map[string]float64{"tight": sizing.TightLoad, "tolerance": sizing.RatioTolerance, "min_per_rack": sizing.MinNodesPerRack, "best_per_rack": sizing.BestNodesPerRack},
 		"version":       buildinfo.Version,
 	})
 }

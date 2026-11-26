@@ -1156,7 +1156,7 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   taillé pour la moitié de la charge) ; à trois par rack, un neuvième. Plus de nœuds, plus petits :
   relève plus légère, migrations plus courtes, une deuxième panne mieux absorbée.
 - **La règle** (`sizing.MinNodesPerRack` = 2, `sizing.BestNodesPerRack` = 3, partagée avec wellness,
-  sa T57) :
+  sa T58) :
   - la recommandation ne change pas : le meilleur score de T21, fût-il à un nœud par rack ;
   - remarque : toute configuration (nœud générique, lignes recommandées ou ajoutées, alternatives, option
     dense) dont le rack le moins garni compte moins de 2 nœuds (`Layout.NodesPerRack` : nœuds ÷ racks
@@ -1198,7 +1198,7 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
 - **Tests** : `TestLayoutFloorsAndNodesPerRack`, `TestEvaluateRemarksOnSparseRacks`,
   `TestRecommendWithADenseLayoutFillsEveryRack` (modèle), `TestSparseRecommendationGetsADenseOption`,
   `TestEveryTextHasACode` (parcourt `dense` et son alternative) et `TestDefaults` (seuils).
-- **wellness** (sa T57) : son panneau sizer affiche `dense` (badge « 3 nœuds par rack au moins ») et
+- **wellness** (sa T58) : son panneau sizer affiche `dense` (badge « 3 nœuds par rack au moins ») et
   rédige `check.sparse_racks` en français et en anglais ; sa propre comparaison de machines (sa T49)
   garde la règle de T21 : la ligne commune du choix de la machine ne change pas.
 - Compatibilité : additif ; un wellness plus ancien ignore `dense` et `layout.per_rack` et garde

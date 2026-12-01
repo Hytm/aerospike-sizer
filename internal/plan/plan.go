@@ -269,7 +269,7 @@ func Compute(req Request, q Quoter) Response {
 	detail := sizing.Detailed(w, h)
 	h = h.ForDemand(detail) // the RAM ceiling of a memory namespace follows its records
 	pr, prNotes := req.Pricing.normalize()
-	c := computation{demand: detail.Amounts, hyp: h, layout: s.Layout(w.RF), traffic: network.Estimate(s, w.Grown(h)), quoter: q, basis: pr.Basis, shadow: w.Shadow}
+	c := computation{demand: detail.Amounts, hyp: h, layout: s.Layout(w.RF), traffic: network.Estimate(s, w.Grown(h), h.Compression), quoter: q, basis: pr.Basis, shadow: w.Shadow}
 
 	g := sizing.Size(c.demand, node, h, c.layout)
 	explained := g.Explained(w, detail, node, h, c.layout)

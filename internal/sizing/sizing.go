@@ -282,7 +282,7 @@ type Hypotheses struct {
 	IndexBytes     float64 `json:"index_bytes"`
 	RecordOverhead float64 `json:"record_overhead"` // bytes added to the object size when it is the payload only
 	WriteOverhead  float64 `json:"write_overhead"`  // write-block overhead: device space on top of the stored records (0.1 = +10 %)
-	Compression    float64 `json:"compression"`     // stored size of records as a share of their size (1: no compression), on device and in memory
+	Compression    float64 `json:"compression"`     // stored size of records as a share of their size (1: no compression), on device and in memory; the replica writes carry that form (T28)
 	DefragMult     float64 `json:"defrag_mult"`     // device writes amplification from defragmentation
 	CacheHit       float64 `json:"cache_hit"`       // share of reads a cache serves (post-write cache, read-page-cache): the cache_read_pct of a live cluster, 0 unless measured
 	StorageFill    float64 `json:"storage_fill"`    // highest device usage per node

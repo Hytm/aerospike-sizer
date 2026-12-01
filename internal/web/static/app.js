@@ -120,7 +120,8 @@
       activeRack: engaged, coLocated: engaged && n.client_placement === "single", compression: n.xdr_compression,
       memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0,
       onDevice: w.engine === "device" || w.persist, // records reach a drive: a shadow device can mirror it
-      mixed: w.memory_share != null || w.device_share != null || w.writes_to_device != null // a placement of the records sent (Wellness, T25, T26)
+      mixed: w.memory_share != null || w.device_share != null || w.writes_to_device != null || w.reads_from_device != null, // a placement of the records sent (Wellness, T25 to T27)
+      readsDevice: w.reads_from_device != null ? w.reads_from_device > 0 : w.engine === "device" // reads read record blocks (T27)
     };
   }
 
@@ -300,7 +301,8 @@
       if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
       if (res.key === "iops" && d.write_iops > 0 && w.writes_to_device < 1) parts.push(pctTenth(w.writes_to_device) + " of the writes reach the device");
       if (res.key === "iops" && d.blocks_per_read > 1) parts.push(d.blocks_per_read + " blocks of 4 KiB per read");
-      if (res.key === "iops" && w.engine === "device" && w.reads_per_sec > 0 && w.reads_found < 1) parts.push(pctTenth(w.reads_found) + " of the reads find a record (the others read no record block)");
+      if (res.key === "iops" && d.read_iops > 0 && w.reads_from_device < 1) parts.push(pctTenth(w.reads_from_device) + " of the reads served from the device");
+      if (res.key === "iops" && d.read_iops > 0 && w.reads_found < 1) parts.push(pctTenth(w.reads_found) + " of the reads find a record (the others read no record block)");
       parts = parts.filter(Boolean).join(" · ");
       var needed = need === undefined ? "no node count works" : need + " node" + (need === 1 ? "" : "s") + " needed";
       return '<div class="kpi"><div class="l">' + titles[res.key] + '</div><div class="v">' + amount(res.key, demand) + "</div>" +
@@ -592,12 +594,13 @@
 
   // NULLABLE are the fields absent from the default form, which follow the engine until given: the
   // placement of the record bytes of a mixed cluster (T25).
-  var NULLABLE = { "workload.memory_share": true, "workload.device_share": true, "workload.writes_to_device": true };
+  var NULLABLE = { "workload.memory_share": true, "workload.device_share": true, "workload.writes_to_device": true, "workload.reads_from_device": true };
 
   $("unmix").addEventListener("click", function () {
     req.workload.memory_share = null;
     req.workload.device_share = null;
     req.workload.writes_to_device = null;
+    req.workload.reads_from_device = null;
     fillForm();
     changed();
   });

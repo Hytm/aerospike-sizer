@@ -1031,3 +1031,44 @@ func TestOnlyTheWritesToDeviceWriteBlocks(t *testing.T) {
 		t.Errorf("out of range share: %v, clamps %+v", *n.WritesToDevice, clamps)
 	}
 }
+
+// Only the reads served from a device read record blocks (T27): the share sent scales the read
+// IOPS whatever the engine, a persisted memory engine included; absent, the engine decides.
+func TestOnlyTheReadsFromDeviceReadBlocks(t *testing.T) {
+	h := DefaultHypotheses()
+	w := workload()
+	w.MemoryShare, w.DeviceShare = share(0.3), share(0.9)
+	all := Detailed(w.Normalize(), h)
+	w.ReadsFromDevice = share(0.4)
+	d := Detailed(w.Normalize(), h)
+	if !near(d.ReadIOPS, all.ReadIOPS*0.4) || d.WriteIOPS != all.WriteIOPS || d.TPS != all.TPS || d.Storage != all.Storage {
+		t.Errorf("device engine, 40 %% of the reads from the device: %+v; all of them %+v", d, all)
+	}
+	// A persisted memory engine whose device-only namespaces serve a fifth of the reads.
+	w = workload()
+	w.Engine, w.Persist = Memory, true
+	w.MemoryShare, w.DeviceShare, w.ReadsFromDevice = share(0.7), share(1), share(0.2)
+	if d := Detailed(w.Normalize(), h); !near(d.ReadIOPS, 200000*0.2*1.3) || d.BlocksPerRead != 1 {
+		t.Errorf("persisted memory engine, a fifth of the reads from the device: read IOPS %v", d.ReadIOPS)
+	}
+	// No record on a device: no read block whatever the share.
+	w.Persist, w.DeviceShare = false, nil
+	if d := Detailed(w.Normalize(), h); d.ReadIOPS != 0 {
+		t.Errorf("memory engine without a device: read IOPS %v", d.ReadIOPS)
+	}
+	for _, c := range []struct {
+		engine Engine
+		want   float64
+	}{{Device, 1}, {Memory, 0}} {
+		w := workload()
+		w.Engine = c.engine
+		if n := w.Normalize(); *n.ReadsFromDevice != c.want {
+			t.Errorf("%s: absent share normalized to %v", c.engine, *n.ReadsFromDevice)
+		}
+	}
+	w = workload()
+	w.ReadsFromDevice = share(-1)
+	if n, clamps := w.Bounded(); *n.ReadsFromDevice != 0 || !slices.Equal(clamps, []Clamp{{"workload.reads_from_device", -1, 0}}) {
+		t.Errorf("out of range share: %v, clamps %+v", *n.ReadsFromDevice, clamps)
+	}
+}

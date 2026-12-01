@@ -57,9 +57,8 @@ type Workload struct {
 	// T25): the share of them kept in memory, and the share written to a device, 0 to 1 each. A
 	// record may be in both (a persisted in-memory namespace), so they need not add up to 1. Absent
 	// (nil), they follow the engine: in memory all records of the memory engine and none of the
-	// device engine; on a device all records when OnDevice, none otherwise. The engine keeps
-	// deciding how reads are served (blocks on a device for the device engine only), and a device
-	// share is 0 without a device. Aerospike Wellness sends both.
+	// device engine; on a device all records when OnDevice, none otherwise. A device share is 0
+	// without a device; how reads are served is ReadsFromDevice (T27). Aerospike Wellness sends both.
 	MemoryShare *float64 `json:"memory_share"`
 	DeviceShare *float64 `json:"device_share"`
 	// WritesToDevice is the share of the writes that reach a device, 0 to 1 (decision T26): those of
@@ -67,6 +66,12 @@ type Workload struct {
 	// when records are on a device. Aerospike Wellness sends it, from the writes it counts per
 	// namespace.
 	WritesToDevice *float64 `json:"writes_to_device"`
+	// ReadsFromDevice is the share of the reads served from a device, 0 to 1 (decision T27): those of
+	// a mixed cluster's namespaces kept in memory are served from there and read no block, and those
+	// of its namespaces on drives alone read their blocks whatever the engine. Absent (nil), the
+	// engine decides: all of them with the device engine, none with the memory engine. Aerospike
+	// Wellness sends it, from the reads it counts per namespace.
+	ReadsFromDevice *float64 `json:"reads_from_device"`
 }
 
 // Bounds of a workload: the largest values an estimate accepts, so that every figure stays finite
@@ -165,7 +170,26 @@ func (w Workload) Bounded() (Workload, []Clamp) {
 		b.Float("workload.writes_to_device", &writes, 0, 1)
 	}
 	w.WritesToDevice = &writes
+	reads := w.ReadsFromDeviceShare()
+	if w.ReadsFromDevice != nil {
+		reads = *w.ReadsFromDevice
+		b.Float("workload.reads_from_device", &reads, 0, 1)
+	}
+	w.ReadsFromDevice = &reads
 	return w, b.Clamps
+}
+
+// ReadsFromDeviceShare returns the share of the reads served from a device, within [0, 1]: when not
+// given, all of them with the device engine and none with the memory engine (T27). Without a record
+// on a device, none reads a block whatever it says.
+func (w Workload) ReadsFromDeviceShare() float64 {
+	if w.ReadsFromDevice == nil {
+		if w.Engine == Device {
+			return 1
+		}
+		return 0
+	}
+	return clamp(*w.ReadsFromDevice, 0, 1)
 }
 
 // WritesToDeviceShare returns the share of the writes that reach a device, within [0, 1]: all of
@@ -490,14 +514,15 @@ func Detailed(w Workload, h Hypotheses) Detail {
 		// write none (T26).
 		d.WriteIOPS = w.WritesPerSec * w.WritesToDeviceShare() * float64(w.RF) * stored * h.DefragMult / DeviceBlockBytes
 	}
-	if w.Engine == Device && objects > 0 && stored > 0 && device > 0 {
+	if reads := w.ReadsFromDeviceShare(); reads > 0 && objects > 0 && stored > 0 && device > 0 {
 		// A read that finds its record fetches the 4 KiB blocks the record spans, unless a cache
 		// serves it (the cache share is measured over the reads that reach the storage); one that
 		// finds nothing stops at the primary index. Without a record, with records of no bytes, or
-		// with none on the device, no read finds anything there. Every read is charged its blocks,
-		// whichever namespace it reaches: the engine says how reads are served (T25).
+		// with none on the device, no read finds anything there. Only the reads served from the
+		// device are charged their blocks: those of the namespaces kept in memory are served there
+		// (T27).
 		d.BlocksPerRead = max(ceilRatio(stored/DeviceBlockBytes), 1)
-		d.ReadIOPS = w.ReadsPerSec * w.FoundShare() * (1 - h.CacheHit) * d.BlocksPerRead
+		d.ReadIOPS = w.ReadsPerSec * reads * w.FoundShare() * (1 - h.CacheHit) * d.BlocksPerRead
 	}
 	if w.IndexOn == OnFlash {
 		d.SprigsPerPartition = sprigsPerPartition(objects, h.SprigFill)

@@ -48,6 +48,12 @@ type Settings struct {
 	XDRTopology     string  `json:"xdr_topology"`
 	XDRCompression  bool    `json:"xdr_compression"`
 	CompressionGain float64 `json:"compression_gain"` // share of the XDR volume compression saves
+	// ReplicationCompression is Aerospike 8.2's replication-compression-mode (zstd or delta-zstd):
+	// the replica writes between nodes are compressed on the fabric, and so those that cross AZs;
+	// ReplicationCompressionGain is the share of their bytes it saves (T28). A record compressed
+	// at rest crosses the fabric as stored, which it leaves as it is.
+	ReplicationCompression     bool    `json:"replication_compression"`
+	ReplicationCompressionGain float64 `json:"replication_compression_gain"`
 	// Rates are the $ per GB moved between the AZs of a region, per provider (both directions
 	// when both are billed); RegionRates the $ per GB shipped between regions by XDR (egress).
 	Rates       map[string]float64 `json:"rates"`
@@ -72,18 +78,22 @@ func DefaultRegionRates() map[string]float64 {
 }
 
 // DefaultSettings are three rack-aware AZs with Local read. Active Rack is off: it needs RF ≥ AZs.
+// XDR compression is on, as every XDR link should be; replica-write compression is off, like its
+// Aerospike default (8.2, opt-in), each saving half of the bytes when on.
 func DefaultSettings() Settings {
 	return Settings{
 		Mode: MultiAZ, AZs: 3, RackAware: true, LocalRead: true, ClientPlacement: Distributed,
 		ResidualRead: 0.03, Regions: 2, XDRTopology: Mesh, XDRCompression: true, CompressionGain: 0.5,
+		ReplicationCompression: false, ReplicationCompressionGain: 0.5,
 		Rates: DefaultRates(), RegionRates: DefaultRegionRates(),
 	}
 }
 
-// Bounds of the topology.
+// Bounds of the topology, and of what a compression may save: a tenth of the bytes always crosses.
 const (
-	MaxAZs     = 12
-	MaxRegions = 8
+	MaxAZs             = 12
+	MaxRegions         = 8
+	MaxCompressionGain = 0.9
 )
 
 // Normalize clamps the settings and drops the options their prerequisites rule out.
@@ -108,7 +118,8 @@ func (s Settings) Bounded() (Settings, []sizing.Clamp) {
 		s.XDRTopology = Mesh
 	}
 	b.Float("network.residual_read", &s.ResidualRead, 0, 1)
-	b.Float("network.compression_gain", &s.CompressionGain, 0, 0.9)
+	b.Float("network.compression_gain", &s.CompressionGain, 0, MaxCompressionGain)
+	b.Float("network.replication_compression_gain", &s.ReplicationCompressionGain, 0, MaxCompressionGain)
 	if s.AZs == 1 {
 		s.RackAware = false
 	}
@@ -161,15 +172,17 @@ const secondsPerMonth = catalog.HoursPerMonth * 3600
 
 // Estimate computes the traffic of a workload over normalized settings. The workload is taken as
 // given: the plan passes it grown to the planning horizon (sizing.Workload.Grown), so the traffic
-// follows the growth hypothesis like the CPU and the IOPS do.
-func Estimate(s Settings, w sizing.Workload) Traffic {
+// follows the growth hypothesis like the CPU and the IOPS do. stored is the share of its bytes a
+// record keeps as stored (the compression hypothesis, 1 without storage compression): a replica
+// write carries the record in that form (T28).
+func Estimate(s Settings, w sizing.Workload, stored float64) Traffic {
 	var t Traffic
 	rates := s.Rates
 	if s.Mode == MultiRegion {
 		t = xdr(s, w)
 		rates = s.RegionRates
 	} else {
-		t = crossAZ(s, w)
+		t = crossAZ(s, w, min(max(stored, 0), 1))
 	}
 	total := 0.0
 	for _, v := range t.BytesPerSec {
@@ -183,7 +196,37 @@ func Estimate(s Settings, w sizing.Workload) Traffic {
 	return t
 }
 
-func crossAZ(s Settings, w sizing.Workload) Traffic {
+// replicaShare returns the share of its bytes a record keeps on the fabric in a replica write. A
+// record compressed at rest crosses in its stored form, which replication compression leaves as
+// it is; a record stored plain is compressed on the wire when replication compression is on
+// (Aerospike 8.2, replication-compression-mode zstd or delta-zstd). The client→master hop of a
+// write and the reads carry the record whole.
+func (s Settings) replicaShare(stored float64) float64 {
+	if stored < 1 {
+		return stored
+	}
+	if s.ReplicationCompression {
+		return 1 - s.ReplicationCompressionGain
+	}
+	return 1
+}
+
+// replicaNote says what a replica write carries when it is not the whole record.
+func (s Settings) replicaNote(stored float64, rf int) string {
+	switch {
+	case rf < 2:
+		return ""
+	case stored < 1 && s.ReplicationCompression:
+		return fmt.Sprintf(" Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form, which replica-write compression leaves as it is.", units.Pct(stored))
+	case stored < 1:
+		return fmt.Sprintf(" Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form.", units.Pct(stored))
+	case s.ReplicationCompression:
+		return fmt.Sprintf(" Replica-write compression (Aerospike 8.2+) saves %s of the bytes of each replica write; the client→master hop is not compressed.", units.Pct(s.ReplicationCompressionGain))
+	}
+	return ""
+}
+
+func crossAZ(s Settings, w sizing.Workload, stored float64) Traffic {
 	t := Traffic{Clusters: 1, Warnings: warnings(s, w.RF)}
 	if s.AZs == 1 {
 		t.BytesPerSec = map[string]float64{"write": 0, "read": 0}
@@ -191,16 +234,17 @@ func crossAZ(s Settings, w sizing.Workload) Traffic {
 		return t
 	}
 	writes, reads := w.WritesPerSec*w.ObjectSize, w.ReadsPerSec*w.ObjectSize
+	replica := writes * s.replicaShare(stored)  // the bytes of the replica writes: the records as stored, or wire-compressed
 	remote := float64(s.AZs-1) / float64(s.AZs) // chance that a hash-placed node sits in another AZ
 	share := units.Pct(remote)
 	var write, read float64
 	var note strings.Builder
 	if !s.RackAware {
-		write = writes * (remote + float64(w.RF-1)*remote)
+		write = writes*remote + replica*float64(w.RF-1)*remote
 		read = reads * remote
 		fmt.Fprintf(&note, "No rack-awareness: placement ignores AZ boundaries, so the client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes land in another AZ with probability (AZs−1)/AZs = %s, whatever the client placement.", share)
 		t.BytesPerSec = map[string]float64{"write": write, "read": read}
-		t.Note = note.String()
+		t.Note = note.String() + s.replicaNote(stored, w.RF)
 		return t
 	}
 
@@ -212,7 +256,7 @@ func crossAZ(s Settings, w sizing.Workload) Traffic {
 	if coLocated {
 		toMaster = 0
 	}
-	write = writes * (toMaster + float64(crossReplicas) + float64(extra)*remote)
+	write = writes*toMaster + replica*(float64(crossReplicas)+float64(extra)*remote)
 	fmt.Fprintf(&note, "Rack-aware: each write ships one replica to each of the %d other rack(s)", crossReplicas)
 	if extra > 0 {
 		fmt.Fprintf(&note, " and its %d extra cop%s to random nodes, in another AZ %s of the time", extra, plural(extra, "y", "ies"), share)
@@ -238,7 +282,7 @@ func crossAZ(s Settings, w sizing.Workload) Traffic {
 		fmt.Fprintf(&note, " Local read is off: reads go to the master, %s of them in another AZ.", share)
 	}
 	t.BytesPerSec = map[string]float64{"write": write, "read": read}
-	t.Note = note.String()
+	t.Note = note.String() + s.replicaNote(stored, w.RF)
 	return t
 }
 

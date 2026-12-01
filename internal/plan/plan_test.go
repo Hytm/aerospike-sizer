@@ -112,6 +112,44 @@ func TestNetworkTrafficGrowsWithTheThroughput(t *testing.T) {
 	}
 }
 
+// The replica writes that cross AZs carry the records as stored (the compression hypothesis), or
+// wire-compressed when replica-write compression is on and they are stored plain (T28).
+func TestReplicaWritesCrossAZsAsStored(t *testing.T) {
+	req := DefaultRequest()
+	req.Auto = nil
+	req.Hypotheses.Compression = 0.5
+	// 40,000 writes/s × 1.3 growth × 1,024 B: the client→master hop crosses 2/3 of the time, whole;
+	// the replica to the other rack carries the record as stored, half its size.
+	perWrite := 40000 * 1.3 * 1024.0
+	resp := Compute(req, referenceQuoter{})
+	if want := perWrite * (2.0/3 + 0.5); !near(resp.Network.BytesPerSec["write"], want, 1e-6) || !strings.Contains(resp.Network.Note, "as stored, 50% of its size") {
+		t.Errorf("write = %v B/s, want %v; note %q", resp.Network.BytesPerSec["write"], want, resp.Network.Note)
+	}
+	// Replica-write compression leaves a record compressed at rest as it is …
+	req.Network.ReplicationCompression, req.Network.ReplicationCompressionGain = true, 0.6
+	resp = Compute(req, referenceQuoter{})
+	if want := perWrite * (2.0/3 + 0.5); !near(resp.Network.BytesPerSec["write"], want, 1e-6) || !resp.Settings.ReplicationCompression || resp.Settings.ReplicationCompressionGain != 0.6 {
+		t.Errorf("write = %v B/s, want %v; settings %+v", resp.Network.BytesPerSec["write"], want, resp.Settings)
+	}
+	// … and compresses one stored plain.
+	req.Hypotheses.Compression = 1
+	resp = Compute(req, referenceQuoter{})
+	if want := perWrite * (2.0/3 + 0.4); !near(resp.Network.BytesPerSec["write"], want, 1e-6) || !strings.Contains(resp.Network.Note, "saves 60% of the bytes of each replica write") {
+		t.Errorf("write = %v B/s, want %v; note %q", resp.Network.BytesPerSec["write"], want, resp.Network.Note)
+	}
+	// The gain is bounded like the XDR one, with a note that names it.
+	req.Network.ReplicationCompressionGain = 0.95
+	resp = Compute(req, referenceQuoter{})
+	if len(resp.Clamps) != 1 || resp.Clamps[0].Field != "network.replication_compression_gain" || resp.Clamps[0].Used != network.MaxCompressionGain ||
+		resp.Clamps[0].Note != "Replica-write compression gain 95% is above 90%, the most the sizer accepts: sized with 90%." {
+		t.Errorf("clamps = %+v", resp.Clamps)
+	}
+	// Nothing of it touches the node count.
+	if base := Compute(DefaultRequest(), referenceQuoter{}); resp.Generic.Nodes != base.Generic.Nodes || resp.Generic.Demand != base.Generic.Demand {
+		t.Errorf("nodes %d vs %d", resp.Generic.Nodes, base.Generic.Nodes)
+	}
+}
+
 // Reads that find no record still cost CPU and cross the network; only their device blocks go.
 func TestReadsThatFindNothingKeepTheirCPUAndNetwork(t *testing.T) {
 	all := Compute(DefaultRequest(), referenceQuoter{})

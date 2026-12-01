@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -13,8 +14,13 @@ import (
 	"github.com/Hytm/aerospike-sizer/internal/plan"
 )
 
-// formBound finds a bounded field of the form: its path, its scale and its min and max.
-var formBound = regexp.MustCompile(`data-path="([a-z_.]+)"(?: data-scale="(\d+)")? min="([^"]+)"(?: max="([^"]+)")?`)
+// formBound finds a bounded number field of the form: its path, its scale and its min and max.
+// The sliders are not among them: they span the usual range of a compression (formSlider).
+var formBound = regexp.MustCompile(`type="number" data-path="([a-z_.]+)"(?: data-scale="(\d+)")? min="([^"]+)"(?: max="([^"]+)")?`)
+
+// formSlider finds a slider of the form: its path, whether it shows the share saved rather than
+// the share stored (data-saved), and its min and max in percent.
+var formSlider = regexp.MustCompile(`type="range" data-path="([a-z_.]+)"( data-saved)? data-scale="100" min="(\d+)" max="(\d+)" step="1"`)
 
 // uxFloors are the form's own floors, above the server's: a record has bytes, a node has
 // resources. Every other bound of the form is the server's, so that a value typed is sized as the
@@ -51,6 +57,36 @@ func TestFormBoundsAreTheServers(t *testing.T) {
 				t.Errorf("%s: %v, the form's bound, is clamped by the server", path, used)
 			}
 		}
+	}
+}
+
+// Each compression slider spans 30 to 60 % of the bytes saved (T28), a range the server accepts
+// whole: no end of a slider is clamped, and the storage slider's ends are the stored shares 70 %
+// and 40 %.
+func TestSlidersSpanThirtyToSixtyPercentSaved(t *testing.T) {
+	srv := newTestServer(t)
+	_, page := get(t, srv.URL+"/")
+	matches := formSlider.FindAllStringSubmatch(page, -1)
+	paths := map[string]bool{}
+	for _, m := range matches {
+		path, saved := m[1], m[2] != ""
+		paths[path] = true
+		if m[3] != "30" || m[4] != "60" {
+			t.Errorf("%s: spans %s to %s%%", path, m[3], m[4])
+		}
+		for _, end := range []float64{0.3, 0.6} {
+			used := end
+			if saved {
+				used = 1 - end
+			}
+			if c, ok := clampOf(t, srv.URL, path, used); ok {
+				t.Errorf("%s: %v, an end of the slider, is clamped by the server to %v", path, used, c.Used)
+			}
+		}
+	}
+	want := map[string]bool{"hypotheses.compression": true, "network.replication_compression_gain": true, "network.compression_gain": true}
+	if len(paths) != len(want) || !maps.Equal(paths, want) {
+		t.Errorf("sliders found: %v, want %v", paths, want)
 	}
 }
 

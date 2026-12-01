@@ -1205,3 +1205,44 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   l'anglais du sizer pour le code nouveau. Déployer le sizer d'abord, puis wellness. La liste
   « Dimensionnement partagé » des deux `CLAUDE.md` gagne la ligne des nœuds par rack ; T5 et T22 sont
   amendées.
+
+## T25 — Cluster mixte : octets des enregistrements placés par parts (mémoire, disque), envoyées par wellness
+
+- Demande de l'utilisateur (2026-12-01) : les chiffres envoyés par wellness semblaient incohérents. Un
+  audit des analyses réelles (39 besoins à jour) a trouvé la demande de wellness et celle du sizer
+  identiques partout sauf sur les clusters qui mêlent des namespaces en mémoire (moteur mémoire, ou
+  data-in-memory avant la 7.0) et sur disque : 16 sur 39, dont 7 avec un autre nombre de nœuds (jusqu'à
+  18 contre 8 nœuds du même type, ou 8 contre 4 sur la machine actuelle). Le sizer ne connaissait qu'un
+  moteur : sur le moteur disque, aucune RAM pour les enregistrements gardés en mémoire ; sur le moteur
+  mémoire persisté, de la RAM pour ceux qui ne sont que sur disque. wellness, lui, compte chaque
+  namespace là où il est, et son écran mêlait les deux (ligne « Aujourd'hui », page Machines).
+- **API** (changement additif) : `workload.memory_share` et `workload.device_share`, parts des octets
+  des enregistrements gardés en mémoire et écrits sur un disque, de 0 à 1 chacune (un enregistrement
+  d'un namespace en mémoire persisté est dans les deux : elles ne font pas forcément 1 à elles deux).
+  Absentes (`null`), elles suivent le moteur : en mémoire, tout avec le moteur mémoire, rien avec le
+  moteur disque ; sur disque, tout quand des enregistrements y vont (`OnDevice`), rien sinon. Bornées
+  à [0, 1] avec un `clamp` ; une part disque sans disque (moteur mémoire non persisté) vaut 0, sans
+  clamp, comme un placement que le moteur exclut. La réponse renvoie les deux parts résolues.
+- **Modèle** (`Detailed`) : enregistrements en mémoire = octets placés × part mémoire (au plafond de
+  stockage, `ForDemand`, comme le moteur mémoire) ; sur disque = octets placés × part disque. Le moteur
+  dit seul comment les lectures sont servies : blocs de lecture avec le moteur disque seulement, et sur
+  toutes les lectures (trouvées, hors cache), quel que soit le namespace lu ; aucun bloc sans octet sur
+  le disque. Toute écriture atteint le disque dès qu'il porte des enregistrements (octets de chaque
+  copie × défragmentation). C'est le calcul de wellness (sa `DemandOf`), qui garde aussi ces deux
+  approximations et les dit dans une note.
+- **Interface** : deux champs « Records in memory » et « Records on device » (en %, au dixième), visibles
+  seulement quand les parts sont données (lien prérempli par wellness), avec « Place by the engine »
+  qui les retire ; les indicateurs Storage et Memory disent la part quand elle n'est pas 100 %. Le
+  préremplissage accepte ces deux champs, absents du formulaire par défaut (`NULLABLE`).
+- **Effets** : sans les parts, rien ne change (vecteurs communs de T21 inchangés, l'exemple par défaut
+  non plus). Avec elles, les 39 besoins réels donnent la même demande (à 10⁻⁹ près) et les mêmes nombres
+  de nœuds dans les deux outils.
+- **Tests** : `TestMixedPlacementSplitsTheRecordBytes`, `TestPlacementSharesFollowTheEngineWhenAbsent`
+  (modèle), `TestPlanPlacesTheRecordBytesOfAMixedCluster` (API), `TestPagesAndAssets` (champs) ;
+  `TestFormBoundsAreTheServers` couvre les bornes des deux champs ; `testdata/wellness-requests.jsonl`
+  porte les parts que wellness envoie.
+- **wellness** (sa T59) : `sizer.FromNeeds` envoie toujours les deux parts (`Needs.RecordShares` :
+  `DataRAM` et `DataDevice` sur les octets des enregistrements) ; sa note de placement ne dit plus que
+  le sizer place autrement. Compatibilité : un wellness plus ancien n'envoie rien et garde l'ancien
+  calcul ; un sizer plus ancien ignore les parts. Déployer le sizer d'abord, puis wellness. La liste
+  « Dimensionnement partagé » des deux `CLAUDE.md` gagne la ligne des clusters mixtes.

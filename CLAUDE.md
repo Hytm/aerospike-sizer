@@ -54,6 +54,10 @@ locale (`make ci`), et on n'en ajoute pas.
     T16 ; wellness T43) ;
   - enregistrements en mémoire (7.0+) au plafond de stockage, index au plafond RAM (sizer T15 ;
     wellness T43) ;
+  - cluster mixte (namespaces en mémoire et sur disque) : octets des enregistrements placés par parts,
+    part en mémoire et part sur disque envoyées par wellness (`memory_share`, `device_share`), tirées du
+    moteur quand elles manquent ; les lectures suivent le seul moteur, toute écriture atteint le disque
+    dès qu'il porte des enregistrements (sizer T25 ; wellness T59) ;
   - index primaire : octets par copie effectifs (tous ses octets ÷ objets maîtres × RF, sans plancher de
     64 B), chaque index placé d'un bloc là où sont la plupart de ses octets, jamais sur flash avec le
     moteur mémoire, pmem planifié en mémoire (sizer T18 ; wellness T46) ;

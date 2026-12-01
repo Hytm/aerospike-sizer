@@ -115,6 +115,10 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .seg button:hover { background: var(--code-bg); }
 .seg button.on { background: var(--accent); color: #fff; }
 .seg.wide { margin-bottom: 12px; }
+.slider { margin: 6px 0 2px; }
+.slider output { color: var(--accent); font-variant-numeric: tabular-nums; }
+.slider input[type=range] { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--accent); }
+.slider .ends { display: flex; justify-content: space-between; font-size: 11px; }
 details { margin-top: 12px; }
 details summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .inputs .actions { margin-top: 12px; }

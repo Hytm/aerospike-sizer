@@ -70,6 +70,27 @@
         </div>
       </section>
 
+      <section class="panel" id="compression">
+        <h3>Compression <span class="unit">Enterprise</span></h3>
+        <p class="small muted">Each compression saves a share of the bytes it applies to, 30 to 60 % as measured on comparable data (lz4 saves the least, zstd the most). Records compressed at rest weigh less on storage, in memory, on the device IO and on the replica writes between nodes, which carry them as stored.</p>
+        <label class="check"><input type="checkbox" id="storageCompression"> <span>Storage compression <span class="muted small">lz4, snappy or zstd; on device and in memory (7.0+)</span></span></label>
+        <div class="slider" data-when="storageCompression">
+          <label class="f">Saves <output>50%</output> of the record bytes<input type="range" data-path="hypotheses.compression" data-saved data-scale="100" min="30" max="60" step="1" value="50" aria-label="Storage compression, share of the bytes saved"></label>
+          <div class="ends small muted"><span>30%</span><span>60%</span></div>
+        </div>
+        <label class="check" data-when="az"><input type="checkbox" data-path="network.replication_compression"> <span>Replica-write compression <span class="muted small">8.2+, zstd or delta-zstd on the fabric: the replica writes that cross AZs; a record compressed at rest crosses as stored</span></span></label>
+        <div class="slider" data-when="replicationCompression">
+          <label class="f">Saves <output>50%</output> of each replica write<input type="range" data-path="network.replication_compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="Replica-write compression, share of the bytes saved"></label>
+          <div class="ends small muted"><span>30%</span><span>60%</span></div>
+        </div>
+        <label class="check" data-when="region"><input type="checkbox" data-path="network.xdr_compression"> <span>XDR compression <span class="muted small">zstd on the records shipped between regions</span></span></label>
+        <div class="slider" data-when="xdrCompression">
+          <label class="f">Saves <output>50%</output> of the XDR volume<input type="range" data-path="network.compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="XDR compression, share of the bytes saved"></label>
+          <div class="ends small muted"><span>30%</span><span>60%</span></div>
+        </div>
+        <p class="small muted">Migration and SMD sync compression (8.2+) only move transient traffic, which this estimate does not include.</p>
+      </section>
+
       <section class="panel">
         <h3>Generic node</h3>
         <p class="small muted">First estimate, independent of any provider; the cost comparison refines it per instance type.</p>
@@ -106,7 +127,6 @@
             <label class="f">Write-block overhead <span class="unit">%, device space on top of the records</span><input type="number" data-path="hypotheses.write_overhead" data-scale="100" min="0" step="1"></label>
             <label class="f">Defrag <span class="unit">× device writes</span><input type="number" data-path="hypotheses.defrag_mult" min="1" step="0.05"></label>
             <label class="f">Reads served by a cache <span class="unit">%, cache_read_pct of a live cluster; 0 unless measured</span><input type="number" data-path="hypotheses.cache_hit" data-scale="100" min="0" max="100" step="0.1"></label>
-            <label class="f">Compression <span class="unit">% stored size, on device and in memory</span><input type="number" data-path="hypotheses.compression" data-scale="100" min="5" max="100"></label>
             <label class="f">Record overhead <span class="unit">B, if the size is the payload only</span><input type="number" data-path="hypotheses.record_overhead" min="0" step="1"></label>
             <label class="f">Sprig fill <span class="unit">%, all-flash</span><input type="number" data-path="hypotheses.sprig_fill" data-scale="100" min="5" max="100"></label>
             <label class="f">RAM per sprig <span class="unit">bytes</span><input type="number" data-path="hypotheses.sprig_ram_bytes" min="0" step="1"></label>
@@ -136,7 +156,7 @@
 
       <section class="panel" id="network">
         <h3>Network &amp; replication</h3>
-        <p class="small muted">Traffic replication generates across billing boundaries, on the reads and writes at the planning horizon (growth included): between the AZs of one region, or between regions through XDR.</p>
+        <p class="small muted">Traffic replication generates across billing boundaries, on the reads and writes at the planning horizon (growth included): between the AZs of one region, or between regions through XDR. The compressions apply as set in the Compression panel.</p>
         <div class="seg wide" role="group" aria-label="Deployment" data-path="network.mode"><button type="button" data-v="az">Single region · multi-AZ</button><button type="button" data-v="region">Multi-region · XDR</button></div>
         <div class="netfields" data-when="az">
           <div class="f">Availability zones
@@ -157,8 +177,6 @@
           <div class="f">XDR topology
             <div class="seg" role="group" aria-label="XDR topology" data-path="network.xdr_topology"><button type="button" data-v="mesh">Active-active mesh</button><button type="button" data-v="hub">Hub and spoke</button></div>
           </div>
-          <label class="check"><input type="checkbox" data-path="network.xdr_compression"> <span>XDR compression</span></label>
-          <label class="f" data-when="compression">Compression gain <span class="unit">% of the volume</span><input type="number" data-path="network.compression_gain" data-scale="100" min="0" max="90"></label>
         </div>
         <div id="netWarnings"></div>
         <p class="small muted" id="netNote"></p>

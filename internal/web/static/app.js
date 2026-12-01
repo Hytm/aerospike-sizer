@@ -69,7 +69,10 @@
 
   function fields() { return document.querySelectorAll("[data-path]"); }
   function scaleOf(el) { return parseFloat(el.getAttribute("data-scale") || "1"); }
-  function shown(el, v) { return +(v * scaleOf(el)).toFixed(6); }
+  // A slider marked data-saved shows the share a compression saves: 1 − the stored share it edits.
+  function saved(el) { return el.hasAttribute("data-saved"); }
+  function shown(el, v) { return +((saved(el) ? 1 - v : v) * scaleOf(el)).toFixed(6); }
+  function read(el, v) { return saved(el) ? +(1 - v).toFixed(6) : v; }
 
   function fillForm() {
     fields().forEach(function (el) {
@@ -80,11 +83,35 @@
         el.value = v;
       } else if (el.type === "checkbox") {
         el.checked = !!v;
+      } else if (el.type === "range") {
+        showRange(el, v);
       } else {
         el.value = v == null ? "" : shown(el, v); // a field that follows the engine until given (NULLABLE)
       }
     });
+    $("storageCompression").checked = req.hypotheses.compression < 1;
     refreshDependents();
+  }
+
+  // showRange puts a slider at its value and writes it next to it. A value prefilled outside the
+  // range (a link) widens the range, so that the form shows what the estimate uses. The storage
+  // compression slider keeps its position while that compression is off (nothing saved: the
+  // stored share is 1), ready for its toggle.
+  function showRange(el, v) {
+    if (saved(el) && v >= 1) return;
+    var value = shown(el, v);
+    if (!el.hasAttribute("data-min")) { el.setAttribute("data-min", el.min); el.setAttribute("data-max", el.max); }
+    el.min = Math.min(+el.getAttribute("data-min"), value);
+    el.max = Math.max(+el.getAttribute("data-max"), value);
+    el.value = value;
+    labelRange(el);
+  }
+
+  function labelRange(el) {
+    var box = el.closest(".slider"), ends = box.querySelectorAll(".ends span");
+    box.querySelector("output").textContent = el.value + "%";
+    ends[0].textContent = el.min + "%";
+    ends[1].textContent = el.max + "%";
   }
 
   // markSeg lights the button of the value. A value the buttons do not offer (an RF or an AZ count
@@ -111,13 +138,17 @@
   // netFlags tells which options apply: a network option shows unchecked and disabled while its
   // prerequisite is off, and the choice comes back with it; Active Rack's own inputs show only
   // when it engages (a full copy per rack: AZs ≤ RF); workload fields follow the engine and the
-  // indexes.
+  // indexes; each compression slider shows with its compression on, the wire ones in the
+  // deployment they apply to.
   function netFlags() {
     var n = req.network, w = req.workload, rack = n.azs > 1 && n.rack_aware, active = rack && n.active_rack;
     var engaged = active && n.azs <= w.rf;
     return {
       az: n.mode === "az", region: n.mode === "region", rack: rack, active: active, local: rack && n.local_read,
-      activeRack: engaged, coLocated: engaged && n.client_placement === "single", compression: n.xdr_compression,
+      activeRack: engaged, coLocated: engaged && n.client_placement === "single",
+      storageCompression: req.hypotheses.compression < 1,
+      replicationCompression: n.mode === "az" && n.replication_compression,
+      xdrCompression: n.mode === "region" && n.xdr_compression,
       memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0,
       onDevice: w.engine === "device" || w.persist, // records reach a drive: a shadow device can mirror it
       mixed: w.memory_share != null || w.device_share != null || w.writes_to_device != null || w.reads_from_device != null, // a placement of the records sent (Wellness, T25 to T27)
@@ -153,10 +184,14 @@
     });
   }
 
+  // OUTSIDE are the hypotheses the Compression panel edits rather than the Hypotheses panel: the
+  // what-if badge and "Default hypotheses" leave them alone.
+  var OUTSIDE = { compression: true };
+
   function sameHypotheses() {
     var a = req.hypotheses, b = defaults.hypotheses;
     return Object.keys(b).every(function (k) {
-      return typeof b[k] === "number" ? Math.abs(a[k] - b[k]) < 1e-9 : a[k] === b[k];
+      return OUTSIDE[k] || (typeof b[k] === "number" ? Math.abs(a[k] - b[k]) < 1e-9 : a[k] === b[k]);
     });
   }
 
@@ -172,7 +207,8 @@
     if (!path || el.type === "checkbox" || el.tagName === "SELECT") return;
     var v = parseFloat(el.value);
     if (isNaN(v)) return; // keep the last valid value while the field is being edited
-    setPath(req, path, clampTo(el, v) / scaleOf(el));
+    setPath(req, path, read(el, clampTo(el, v) / scaleOf(el)));
+    if (el.type === "range") labelRange(el);
     changed();
   });
 
@@ -187,6 +223,16 @@
       return;
     }
     el.value = shown(el, getPath(req, path));
+    if (el.type === "range") labelRange(el);
+  });
+
+  // The storage compression toggle sets the stored share of the records: off, the records keep
+  // their size; on, the share its slider saves.
+  $("storageCompression").addEventListener("change", function (e) {
+    var slider = document.querySelector('input[data-path="hypotheses.compression"]');
+    req.hypotheses.compression = e.target.checked ? read(slider, slider.value / scaleOf(slider)) : 1;
+    fillForm();
+    changed();
   });
 
   document.addEventListener("click", function (e) {
@@ -299,6 +345,7 @@
       if (res.key === "storage" && d.flash_index > 0) parts.push("partition-tree-sprigs " + d.sprigs_per_partition);
       if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(pctTenth(w.device_share) + " of the record bytes on device");
       if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
+      if ((res.key === "storage" && d.data > 0 || res.key === "ram" && d.data_ram > 0) && h.compression < 1) parts.push("records compressed to " + pct(h.compression) + " of their size");
       if (res.key === "iops" && d.write_iops > 0 && w.writes_to_device < 1) parts.push(pctTenth(w.writes_to_device) + " of the writes reach the device");
       if (res.key === "iops" && d.blocks_per_read > 1) parts.push(d.blocks_per_read + " blocks of 4 KiB per read");
       if (res.key === "iops" && d.read_iops > 0 && w.reads_from_device < 1) parts.push(pctTenth(w.reads_from_device) + " of the reads served from the device");
@@ -583,11 +630,14 @@
     auto = defaults.auto.slice();
     hidden = {};
     addNodesTouched = false;
+    document.querySelectorAll("input[type=range]").forEach(function (el) { el.value = el.defaultValue; }); // the storage slider too, off
     fillForm();
     changed();
   });
   $("resetHyp").addEventListener("click", function () {
+    var kept = req.hypotheses;
     req.hypotheses = clone(defaults.hypotheses);
+    Object.keys(OUTSIDE).forEach(function (k) { req.hypotheses[k] = kept[k]; });
     fillForm();
     changed();
   });

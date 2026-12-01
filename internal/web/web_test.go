@@ -86,6 +86,22 @@ func TestPagesAndAssets(t *testing.T) {
 	if want := `data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>`; !strings.Contains(body, want) || !strings.Contains(body, `id="pricing"`) {
 		t.Errorf("home: no pricing basis %s", want)
 	}
+	// Each compression has its toggle and a slider of the share it saves, 30 to 60 % (T28): the
+	// storage compression edits the stored share (data-saved: the slider shows 1 − the share), the
+	// wire compressions their gains; the XDR one left the network panel for the Compression panel.
+	for _, want := range []string{`<input type="checkbox" id="storageCompression">`,
+		`data-when="storageCompression"`, `<input type="range" data-path="hypotheses.compression" data-saved data-scale="100" min="30" max="60" step="1"`,
+		`<label class="check" data-when="az"><input type="checkbox" data-path="network.replication_compression">`,
+		`data-when="replicationCompression"`, `<input type="range" data-path="network.replication_compression_gain" data-scale="100" min="30" max="60" step="1"`,
+		`<label class="check" data-when="region"><input type="checkbox" data-path="network.xdr_compression">`,
+		`data-when="xdrCompression"`, `<input type="range" data-path="network.compression_gain" data-scale="100" min="30" max="60" step="1"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	if strings.Count(body, `data-path="hypotheses.compression"`) != 1 || strings.Count(body, `data-path="network.compression_gain"`) != 1 {
+		t.Errorf("the page edits a compression twice")
+	}
 	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
 	for _, want := range []string{`data-path="workload.memory_share" data-scale="100" min="0" max="100"`, `data-path="workload.device_share" data-scale="100" min="0" max="100"`, `data-path="workload.writes_to_device" data-scale="100" min="0" max="100"`, `data-path="workload.reads_from_device" data-scale="100" min="0" max="100"`, `id="unmix"`} {
 		if !strings.Contains(body, want) {
@@ -148,6 +164,10 @@ func TestDefaults(t *testing.T) {
 	if p := d.Request.Pricing; p.Basis != catalog.OnDemand || !maps.Equal(p.Regions, plan.DefaultPricing().Regions) ||
 		len(d.PricesTerms) != 3 || d.PricesTerms["aws"] != catalog.PricesTerms["aws"] {
 		t.Errorf("pricing %+v, terms %v", p, d.PricesTerms)
+	}
+	// The form opens without replica-write compression (Aerospike's default), its slider at 50 %.
+	if n := d.Request.Network; n.ReplicationCompression || n.ReplicationCompressionGain != 0.5 || !n.XDRCompression || n.CompressionGain != 0.5 || d.Request.Hypotheses.Compression != 1 {
+		t.Errorf("default compressions: %+v, stored share %v", n, d.Request.Hypotheses.Compression)
 	}
 	// The form opens with every read finding its record; a number, so that the URL can prefill it.
 	if f := d.Request.Workload.ReadsFound; f == nil || *f != 1 {

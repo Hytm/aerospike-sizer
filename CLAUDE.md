@@ -56,9 +56,10 @@ locale (`make ci`), et on n'en ajoute pas.
     wellness T43) ;
   - cluster mixte (namespaces en mémoire et sur disque) : octets des enregistrements placés par parts,
     part en mémoire et part sur disque envoyées par wellness (`memory_share`, `device_share`), tirées du
-    moteur quand elles manquent ; les lectures suivent le seul moteur ; les écritures des namespaces en
-    mémoire seule n'écrivent aucun bloc, part des écritures vers le disque envoyée par wellness
-    (`writes_to_device`, toutes quand elle manque) (sizer T25, T26 ; wellness T59, T60) ;
+    moteur quand elles manquent ; lectures et écritures comptées là où chaque namespace les sert, parts
+    envoyées par wellness (`reads_from_device`, `writes_to_device`) : aucun bloc lu pour un namespace
+    servi par la mémoire, aucun écrit pour un namespace en mémoire seule ; sans elles, le moteur décide
+    des lectures et toute écriture atteint le disque (sizer T25 à T27 ; wellness T59 à T61) ;
   - index primaire : octets par copie effectifs (tous ses octets ÷ objets maîtres × RF, sans plancher de
     64 B), chaque index placé d'un bloc là où sont la plupart de ses octets, jamais sur flash avec le
     moteur mémoire, pmem planifié en mémoire (sizer T18 ; wellness T46) ;

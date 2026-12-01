@@ -1267,3 +1267,26 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   `TestFormBoundsAreTheServers` (bornes du champ) ; `testdata/wellness-requests.jsonl` porte la part.
 - **wellness** (sa T60) : mesure le débit d'écriture des namespaces en mémoire seule (part des écritures
   de chaque namespace, ses compteurs) et envoie toujours la part. Déployer le sizer d'abord.
+
+## T27 — Lectures servies par la mémoire : aucun bloc lu, part envoyée par wellness
+
+- Demande de l'utilisateur (2026-12-01), suite de T26 : un cluster mixte lisait selon son seul moteur.
+  Sur le moteur disque, les lectures des namespaces en mémoire étaient comptées en blocs ; sur le
+  moteur mémoire persisté, celles des namespaces sur disque seulement ne l'étaient pas.
+- **API** (changement additif) : `workload.reads_from_device`, part des lectures servies par un disque,
+  de 0 à 1, bornée avec un `clamp` ; absente (`null`), le moteur décide (1 sur le moteur disque, 0 sur
+  le moteur mémoire). La réponse la renvoie résolue.
+- **Modèle** : IOPS de lecture = lectures/s × `reads_from_device` × part trouvée × (1 − cache) × blocs
+  par lecture, quel que soit le moteur, toujours nulles sans enregistrement ayant des octets sur disque.
+  Le CPU, le réseau et l'IO d'un index sur flash comptent toujours toutes les lectures.
+- **Interface** : champ « Reads from device » (en %, au dixième) à côté de « Writes to device », retiré
+  avec le placement mixte ; « Reads that find a record » s'affiche dès que des lectures vont au disque ;
+  l'indicateur Device IOPS dit la part quand elle n'est pas 100 %.
+- **Effets** : sans la part, rien ne change (vecteurs communs de T21 inchangés). Sur les analyses
+  réelles, 15 besoins sur 39 voient leurs IOPS de lecture changer : jusqu'à 76 % de moins sur le moteur
+  disque, quelques lectures disque en plus sur deux clusters en moteur mémoire persisté ; aucun nombre de
+  nœuds changé sur la machine actuelle ; demande et nœuds identiques dans les deux outils.
+- **Tests** : `TestOnlyTheReadsFromDeviceReadBlocks` (modèle, moteurs, bornes), `TestPagesAndAssets`
+  (champ), `TestFormBoundsAreTheServers` (bornes) ; `testdata/wellness-requests.jsonl` porte la part.
+- **wellness** (sa T61) : mesure les lectures servies par la mémoire et par les disques (part des
+  lectures de chaque namespace) et envoie toujours la part. Déployer le sizer d'abord.

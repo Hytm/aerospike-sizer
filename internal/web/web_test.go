@@ -87,6 +87,11 @@ func TestPagesAndAssets(t *testing.T) {
 		t.Errorf("home: no pricing basis %s", want)
 	}
 	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
+	for _, want := range []string{`data-path="workload.memory_share" data-scale="100" min="0" max="100"`, `data-path="workload.device_share" data-scale="100" min="0" max="100"`, `id="unmix"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
 	if want := `<label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow">`; !strings.Contains(body, want) {
 		t.Errorf("home: no %s input", want)
 	}
@@ -253,6 +258,40 @@ func TestPlanChargesReadBlocksOnTheReadsFound(t *testing.T) {
 		}
 		if !strings.Contains(body, `"reads_found":`) {
 			t.Errorf("%s: the answer does not echo reads_found", c.workload)
+		}
+	}
+}
+
+// A mixed cluster's record bytes are placed by the shares sent (T25); a request without them, as
+// Wellness posted before, is sized as its engine places them.
+func TestPlanPlacesTheRecordBytesOfAMixedCluster(t *testing.T) {
+	srv := newTestServer(t)
+	records := 1024 * 5e8 * 2 * 1.3
+	for _, c := range []struct {
+		workload             string
+		memory, device       float64
+		data, dataRAM, reads float64
+	}{
+		{``, 0, 1, records, 0, 260000},
+		{`"memory_share":null,"device_share":null`, 0, 1, records, 0, 260000},
+		{`"memory_share":0.3,"device_share":0.9`, 0.3, 0.9, records * 0.9, records * 0.3, 260000},
+		{`"engine":"memory","persist":true,"memory_share":0.6,"device_share":0.7`, 0.6, 0.7, records * 0.7, records * 0.6, 0},
+		{`"engine":"memory","device_share":0.7`, 1, 0, 0, records, 0},
+	} {
+		resp, body := post(t, srv.URL+"/api/plan", "application/json", `{"workload":{`+c.workload+`},"auto":[]}`)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", c.workload, resp.StatusCode, body)
+		}
+		var r plan.Response
+		if err := json.Unmarshal([]byte(body), &r); err != nil {
+			t.Fatal(err)
+		}
+		d, w := r.Generic.Demand, r.Workload
+		if w.MemoryShare == nil || *w.MemoryShare != c.memory || w.DeviceShare == nil || *w.DeviceShare != c.device {
+			t.Errorf("%s: shares echoed %v, %v", c.workload, w.MemoryShare, w.DeviceShare)
+		}
+		if math.Abs(d.Data-c.data) > 1 || math.Abs(d.DataRAM-c.dataRAM) > 1 || math.Abs(d.ReadIOPS-c.reads) > 1e-6 {
+			t.Errorf("%s: data %v, data RAM %v, read IOPS %v", c.workload, d.Data, d.DataRAM, d.ReadIOPS)
 		}
 	}
 }

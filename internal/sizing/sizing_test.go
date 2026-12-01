@@ -936,3 +936,77 @@ func TestRecommendWithADenseLayoutFillsEveryRack(t *testing.T) {
 		}
 	}
 }
+
+// A cluster mixing namespaces places its record bytes by the shares sent (T25): those kept in
+// memory are planned there, at the storage fill, those written to a device on it; the engine keeps
+// deciding how reads are served, and every write reaches the device when some records are there.
+func TestMixedPlacementSplitsTheRecordBytes(t *testing.T) {
+	h := DefaultHypotheses()
+	records := 1024 * 500e6 * 2 * 1.3
+	index := 500e6 * 2 * 64 * 1.3
+	writes := 40000 * 2 * 1024.0 / 4096 * 1.3 * 1.3
+
+	// Device engine: a tenth of the bytes in memory only, a fifth in memory and on the device.
+	w := workload()
+	w.MemoryShare, w.DeviceShare = share(0.3), share(0.9)
+	d := Detailed(w.Normalize(), h)
+	if !near(d.Data, records*0.9) || !near(d.DataRAM, records*0.3) || !near(d.RAM, index+records*0.3) {
+		t.Errorf("device engine, mixed: data %v, data RAM %v, RAM %v", d.Data, d.DataRAM, d.RAM)
+	}
+	if !near(d.WriteIOPS, writes) || !near(d.ReadIOPS, 200000*1.3) {
+		t.Errorf("device engine, mixed: write IOPS %v, read IOPS %v (every read and write counted)", d.WriteIOPS, d.ReadIOPS)
+	}
+	// Records in memory are planned at the storage fill, as with the memory engine.
+	if got := h.ForDemand(d).RAMFill; !near(got, 1/((1-d.DataRAM/d.RAM)/0.7+(d.DataRAM/d.RAM)/0.5)) {
+		t.Errorf("RAM ceiling of the mixed demand = %v", got)
+	}
+
+	// Persisted memory engine with namespaces on drives only: reads stay in memory.
+	w = workload()
+	w.Engine, w.Persist = Memory, true
+	w.MemoryShare, w.DeviceShare = share(0.6), share(0.7)
+	d = Detailed(w.Normalize(), h)
+	if !near(d.DataRAM, records*0.6) || !near(d.Data, records*0.7) || d.ReadIOPS != 0 || !near(d.WriteIOPS, writes) {
+		t.Errorf("persisted memory engine, mixed: %+v", d)
+	}
+
+	// No record on the device: no read block, no write.
+	w = workload()
+	w.DeviceShare = share(0)
+	if d := Detailed(w.Normalize(), h); d.Data != 0 || d.ReadIOPS != 0 || d.WriteIOPS != 0 || d.CPU == 0 {
+		t.Errorf("device engine without device bytes: %+v", d)
+	}
+}
+
+// Absent shares follow the engine, so that callers written before T25 keep their figures; a share
+// is bounded to [0, 1] with a clamp, and a device share without a device is ruled out.
+func TestPlacementSharesFollowTheEngineWhenAbsent(t *testing.T) {
+	for _, c := range []struct {
+		engine         Engine
+		persist        bool
+		memory, device float64
+	}{
+		{Device, false, 0, 1}, {Memory, false, 1, 0}, {Memory, true, 1, 1},
+	} {
+		w := workload()
+		w.Engine, w.Persist = c.engine, c.persist
+		n := w.Normalize()
+		if *n.MemoryShare != c.memory || *n.DeviceShare != c.device || w.MemoryShareOf() != c.memory || w.DeviceShareOf() != c.device {
+			t.Errorf("%s persist %v: shares %v and %v", c.engine, c.persist, *n.MemoryShare, *n.DeviceShare)
+		}
+		if !near(Detailed(w, DefaultHypotheses()).Storage, Detailed(n, DefaultHypotheses()).Storage) {
+			t.Errorf("%s persist %v: normalized shares change the storage", c.engine, c.persist)
+		}
+	}
+	w := workload()
+	w.MemoryShare, w.DeviceShare = share(-0.2), share(1.5)
+	n, clamps := w.Bounded()
+	if *n.MemoryShare != 0 || *n.DeviceShare != 1 || !slices.Equal(clamps, []Clamp{{"workload.memory_share", -0.2, 0}, {"workload.device_share", 1.5, 1}}) {
+		t.Errorf("out of range shares: %v, %v, clamps %+v", *n.MemoryShare, *n.DeviceShare, clamps)
+	}
+	w = workload()
+	w.Engine, w.DeviceShare = Memory, share(0.4)
+	if n, clamps := w.Bounded(); *n.DeviceShare != 0 || len(clamps) != 0 {
+		t.Errorf("device share without a device: %v, clamps %+v", *n.DeviceShare, clamps)
+	}
+}

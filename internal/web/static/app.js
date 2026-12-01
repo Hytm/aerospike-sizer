@@ -81,7 +81,7 @@
       } else if (el.type === "checkbox") {
         el.checked = !!v;
       } else {
-        el.value = shown(el, v);
+        el.value = v == null ? "" : shown(el, v); // a field that follows the engine until given (NULLABLE)
       }
     });
     refreshDependents();
@@ -119,7 +119,8 @@
       az: n.mode === "az", region: n.mode === "region", rack: rack, active: active, local: rack && n.local_read,
       activeRack: engaged, coLocated: engaged && n.client_placement === "single", compression: n.xdr_compression,
       memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0,
-      onDevice: w.engine === "device" || w.persist // records reach a drive: a shadow device can mirror it
+      onDevice: w.engine === "device" || w.persist, // records reach a drive: a shadow device can mirror it
+      mixed: w.memory_share != null || w.device_share != null // a placement of the record bytes sent (Wellness, T25)
     };
   }
 
@@ -295,6 +296,8 @@
       var util = g.utilization[res.key] || 0, load = g.load[res.key] || 0, need = g.need[res.key];
       var parts = [partsText(res.key, d)];
       if (res.key === "storage" && d.flash_index > 0) parts.push("partition-tree-sprigs " + d.sprigs_per_partition);
+      if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(pctTenth(w.device_share) + " of the record bytes on device");
+      if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
       if (res.key === "iops" && d.blocks_per_read > 1) parts.push(d.blocks_per_read + " blocks of 4 KiB per read");
       if (res.key === "iops" && w.engine === "device" && w.reads_per_sec > 0 && w.reads_found < 1) parts.push(pctTenth(w.reads_found) + " of the reads find a record (the others read no record block)");
       parts = parts.filter(Boolean).join(" · ");
@@ -586,6 +589,17 @@
     changed();
   });
 
+  // NULLABLE are the fields absent from the default form, which follow the engine until given: the
+  // placement of the record bytes of a mixed cluster (T25).
+  var NULLABLE = { "workload.memory_share": true, "workload.device_share": true };
+
+  $("unmix").addEventListener("click", function () {
+    req.workload.memory_share = null;
+    req.workload.device_share = null;
+    fillForm();
+    changed();
+  });
+
   // applyQuery prefills the form from the URL: one parameter per field, named by its path
   // (workload.objects=5e8, hypotheses.growth=0.2, network.azs=3), as Wellness links here; "source"
   // names where the values come from and "back" links back to it when the server finds it local
@@ -594,8 +608,9 @@
     var params = new URLSearchParams(window.location.search), applied = 0;
     params.forEach(function (value, key) {
       var cur = getPath(req, key);
-      if (cur === undefined || cur === null || typeof cur === "object") return;
-      if (typeof cur === "number") {
+      var nullable = NULLABLE[key];
+      if (!nullable && (cur === undefined || cur === null || typeof cur === "object")) return;
+      if (typeof cur === "number" || nullable) {
         var v = parseFloat(value);
         if (isNaN(v)) return;
         var seg = document.querySelector('.seg[data-path="' + key + '"]');

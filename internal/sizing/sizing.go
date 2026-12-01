@@ -62,6 +62,11 @@ type Workload struct {
 	// share is 0 without a device. Aerospike Wellness sends both.
 	MemoryShare *float64 `json:"memory_share"`
 	DeviceShare *float64 `json:"device_share"`
+	// WritesToDevice is the share of the writes that reach a device, 0 to 1 (decision T26): those of
+	// a mixed cluster's namespaces kept in memory only write no block. Absent (nil), every write does
+	// when records are on a device. Aerospike Wellness sends it, from the writes it counts per
+	// namespace.
+	WritesToDevice *float64 `json:"writes_to_device"`
 }
 
 // Bounds of a workload: the largest values an estimate accepts, so that every figure stays finite
@@ -154,7 +159,22 @@ func (w Workload) Bounded() (Workload, []Clamp) {
 		b.Float("workload.device_share", &device, 0, 1)
 	}
 	w.MemoryShare, w.DeviceShare = &memory, &device
+	writes := 1.0
+	if w.WritesToDevice != nil {
+		writes = *w.WritesToDevice
+		b.Float("workload.writes_to_device", &writes, 0, 1)
+	}
+	w.WritesToDevice = &writes
 	return w, b.Clamps
+}
+
+// WritesToDeviceShare returns the share of the writes that reach a device, within [0, 1]: all of
+// them when not given (T26). Without a record on a device, none writes a block whatever it says.
+func (w Workload) WritesToDeviceShare() float64 {
+	if w.WritesToDevice == nil {
+		return 1
+	}
+	return clamp(*w.WritesToDevice, 0, 1)
 }
 
 // MemoryShareOf returns the share of the record bytes kept in memory, within [0, 1]: all of them
@@ -466,8 +486,9 @@ func Detailed(w Workload, h Hypotheses) Detail {
 	if device > 0 {
 		d.Data = placed * device
 		// Records fill 8 MiB write blocks: the device writes the bytes of every copy, counted in
-		// 4 KiB blocks whatever the record size; every write, whichever namespace it reaches (T25).
-		d.WriteIOPS = w.WritesPerSec * float64(w.RF) * stored * h.DefragMult / DeviceBlockBytes
+		// 4 KiB blocks whatever the record size; the writes of the namespaces kept in memory only
+		// write none (T26).
+		d.WriteIOPS = w.WritesPerSec * w.WritesToDeviceShare() * float64(w.RF) * stored * h.DefragMult / DeviceBlockBytes
 	}
 	if w.Engine == Device && objects > 0 && stored > 0 && device > 0 {
 		// A read that finds its record fetches the 4 KiB blocks the record spans, unless a cache

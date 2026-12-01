@@ -87,7 +87,7 @@ func TestPagesAndAssets(t *testing.T) {
 		t.Errorf("home: no pricing basis %s", want)
 	}
 	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
-	for _, want := range []string{`data-path="workload.memory_share" data-scale="100" min="0" max="100"`, `data-path="workload.device_share" data-scale="100" min="0" max="100"`, `id="unmix"`} {
+	for _, want := range []string{`data-path="workload.memory_share" data-scale="100" min="0" max="100"`, `data-path="workload.device_share" data-scale="100" min="0" max="100"`, `data-path="workload.writes_to_device" data-scale="100" min="0" max="100"`, `id="unmix"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %s", want)
 		}

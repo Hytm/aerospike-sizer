@@ -120,7 +120,7 @@
       activeRack: engaged, coLocated: engaged && n.client_placement === "single", compression: n.xdr_compression,
       memory: w.engine === "memory", device: w.engine === "device", sindex: w.sindex_entries > 0,
       onDevice: w.engine === "device" || w.persist, // records reach a drive: a shadow device can mirror it
-      mixed: w.memory_share != null || w.device_share != null // a placement of the record bytes sent (Wellness, T25)
+      mixed: w.memory_share != null || w.device_share != null || w.writes_to_device != null // a placement of the records sent (Wellness, T25, T26)
     };
   }
 
@@ -298,6 +298,7 @@
       if (res.key === "storage" && d.flash_index > 0) parts.push("partition-tree-sprigs " + d.sprigs_per_partition);
       if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(pctTenth(w.device_share) + " of the record bytes on device");
       if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
+      if (res.key === "iops" && d.write_iops > 0 && w.writes_to_device < 1) parts.push(pctTenth(w.writes_to_device) + " of the writes reach the device");
       if (res.key === "iops" && d.blocks_per_read > 1) parts.push(d.blocks_per_read + " blocks of 4 KiB per read");
       if (res.key === "iops" && w.engine === "device" && w.reads_per_sec > 0 && w.reads_found < 1) parts.push(pctTenth(w.reads_found) + " of the reads find a record (the others read no record block)");
       parts = parts.filter(Boolean).join(" · ");
@@ -591,11 +592,12 @@
 
   // NULLABLE are the fields absent from the default form, which follow the engine until given: the
   // placement of the record bytes of a mixed cluster (T25).
-  var NULLABLE = { "workload.memory_share": true, "workload.device_share": true };
+  var NULLABLE = { "workload.memory_share": true, "workload.device_share": true, "workload.writes_to_device": true };
 
   $("unmix").addEventListener("click", function () {
     req.workload.memory_share = null;
     req.workload.device_share = null;
+    req.workload.writes_to_device = null;
     fillForm();
     changed();
   });

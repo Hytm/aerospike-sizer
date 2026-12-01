@@ -1010,3 +1010,24 @@ func TestPlacementSharesFollowTheEngineWhenAbsent(t *testing.T) {
 		t.Errorf("device share without a device: %v, clamps %+v", *n.DeviceShare, clamps)
 	}
 }
+
+// The writes of the namespaces kept in memory only write no block (T26): the share sent scales the
+// write IOPS, and nothing else; absent, every write reaches the device.
+func TestOnlyTheWritesToDeviceWriteBlocks(t *testing.T) {
+	h := DefaultHypotheses()
+	w := workload()
+	w.MemoryShare, w.DeviceShare = share(0.3), share(0.9)
+	all := Detailed(w.Normalize(), h)
+	w.WritesToDevice = share(0.25)
+	d := Detailed(w.Normalize(), h)
+	if !near(d.WriteIOPS, all.WriteIOPS*0.25) || d.ReadIOPS != all.ReadIOPS || d.Storage != all.Storage || d.RAM != all.RAM || d.TPS != all.TPS {
+		t.Errorf("a quarter of the writes to device: %+v, all of them %+v", d, all)
+	}
+	if n := workload().Normalize(); n.WritesToDevice == nil || *n.WritesToDevice != 1 {
+		t.Errorf("absent share normalized to %v", n.WritesToDevice)
+	}
+	w.WritesToDevice = share(1.5)
+	if n, clamps := w.Bounded(); *n.WritesToDevice != 1 || !slices.Equal(clamps, []Clamp{{"workload.writes_to_device", 1.5, 1}}) {
+		t.Errorf("out of range share: %v, clamps %+v", *n.WritesToDevice, clamps)
+	}
+}

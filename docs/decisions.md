@@ -1246,3 +1246,24 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   le sizer place autrement. Compatibilité : un wellness plus ancien n'envoie rien et garde l'ancien
   calcul ; un sizer plus ancien ignore les parts. Déployer le sizer d'abord, puis wellness. La liste
   « Dimensionnement partagé » des deux `CLAUDE.md` gagne la ligne des clusters mixtes.
+
+## T26 — Écritures des namespaces en mémoire seule : aucun bloc écrit, part envoyée par wellness
+
+- Demande de l'utilisateur (2026-12-01), suite de T25 : un cluster mixte comptait en IO disque toutes
+  ses écritures, y compris celles des namespaces qui gardent leurs enregistrements en mémoire seulement
+  et n'écrivent rien sur disque.
+- **API** (changement additif) : `workload.writes_to_device`, part des écritures qui atteignent un
+  disque, de 0 à 1, bornée avec un `clamp` ; absente (`null`), toutes (1). La réponse la renvoie résolue.
+- **Modèle** : IOPS d'écriture = écritures/s × `writes_to_device` × RF × taille stockée ×
+  défragmentation ÷ 4 Kio, toujours nulles sans enregistrement sur disque. Le CPU, le réseau et l'IO
+  d'un index sur flash comptent toujours toutes les écritures.
+- **Interface** : champ « Writes to device » (en %, au dixième) dans le bloc du placement mixte, retiré
+  avec lui par « Place by the engine » ; l'indicateur Device IOPS dit la part quand elle n'est pas 100 %.
+- **Effets** : sans la part, rien ne change (vecteurs communs de T21 inchangés). Sur les analyses
+  réelles, 15 besoins sur 39 ont des écritures en mémoire seule : de 0,1 % à 90 % de leurs IOPS
+  d'écriture en moins, aucun nombre de nœuds changé (l'IO n'y est pas la ressource qui dimensionne) ;
+  demande et nœuds restent identiques dans les deux outils.
+- **Tests** : `TestOnlyTheWritesToDeviceWriteBlocks` (modèle et bornes), `TestPagesAndAssets` (champ),
+  `TestFormBoundsAreTheServers` (bornes du champ) ; `testdata/wellness-requests.jsonl` porte la part.
+- **wellness** (sa T60) : mesure le débit d'écriture des namespaces en mémoire seule (part des écritures
+  de chaque namespace, ses compteurs) et envoie toujours la part. Déployer le sizer d'abord.

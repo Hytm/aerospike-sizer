@@ -48,6 +48,11 @@
             <div class="seg" role="group" aria-label="Storage engine" data-path="workload.engine"><button type="button" data-v="device">Device (NVMe)</button><button type="button" data-v="memory">Memory</button></div>
           </div>
           <label class="check" data-when="memory"><input type="checkbox" data-path="workload.persist"> <span>Persisted on a device <span class="muted small">records also written to NVMe</span></span></label>
+          <div class="fields two" data-when="mixed">
+            <label class="f">Records in memory <span class="unit">% of the record bytes</span><input type="number" data-path="workload.memory_share" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f">Records on device <span class="unit">% of the record bytes</span><input type="number" data-path="workload.device_share" data-scale="100" min="0" max="100" step="0.1"></label>
+          </div>
+          <p class="small muted" data-when="mixed">Mixed placement: namespaces keep their records in memory, on a device or both, a record possibly in both. The bytes in memory are planned there at the storage fill, those on a device on NVMe; the engine above still decides how reads are served, and every write reaches the device. <button class="btn" type="button" id="unmix">Place by the engine</button></p>
           <label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow"> <span>Shadow drives <span class="muted small">each NVMe drive mirrored to a persistent network volume of its size, priced with the node</span></span></label>
           <div class="f" data-when="device">Primary index
             <div class="seg" role="group" aria-label="Primary index" data-path="workload.index_on"><button type="button" data-v="ram">In RAM</button><button type="button" data-v="flash">On flash (all-flash)</button></div>

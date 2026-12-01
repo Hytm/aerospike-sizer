@@ -53,6 +53,15 @@ type Workload struct {
 	SindexEntries float64   `json:"sindex_entries"`
 	SindexOn      Placement `json:"sindex_on"`
 	SetIndex      bool      `json:"set_index"` // set indexes on every record
+	// MemoryShare and DeviceShare place the record bytes of a cluster that mixes namespaces (decision
+	// T25): the share of them kept in memory, and the share written to a device, 0 to 1 each. A
+	// record may be in both (a persisted in-memory namespace), so they need not add up to 1. Absent
+	// (nil), they follow the engine: in memory all records of the memory engine and none of the
+	// device engine; on a device all records when OnDevice, none otherwise. The engine keeps
+	// deciding how reads are served (blocks on a device for the device engine only), and a device
+	// share is 0 without a device. Aerospike Wellness sends both.
+	MemoryShare *float64 `json:"memory_share"`
+	DeviceShare *float64 `json:"device_share"`
 }
 
 // Bounds of a workload: the largest values an estimate accepts, so that every figure stays finite
@@ -133,7 +142,43 @@ func (w Workload) Bounded() (Workload, []Clamp) {
 		b.Float("workload.reads_found", &found, 0, 1)
 	}
 	w.ReadsFound = &found
+	// The record placement, resolved: a share given is bounded, an absent one follows the engine, and
+	// a device share without a device is ruled out (0, no clamp).
+	memory, device := w.MemoryShareOf(), w.DeviceShareOf()
+	if w.MemoryShare != nil {
+		memory = *w.MemoryShare
+		b.Float("workload.memory_share", &memory, 0, 1)
+	}
+	if w.DeviceShare != nil && w.OnDevice() {
+		device = *w.DeviceShare
+		b.Float("workload.device_share", &device, 0, 1)
+	}
+	w.MemoryShare, w.DeviceShare = &memory, &device
 	return w, b.Clamps
+}
+
+// MemoryShareOf returns the share of the record bytes kept in memory, within [0, 1]: all of them
+// with the memory engine, none with the device engine, when not given (T25).
+func (w Workload) MemoryShareOf() float64 {
+	if w.MemoryShare == nil {
+		if w.Engine == Memory {
+			return 1
+		}
+		return 0
+	}
+	return clamp(*w.MemoryShare, 0, 1)
+}
+
+// DeviceShareOf returns the share of the record bytes written to a device, within [0, 1]: all of
+// them when not given, none without a device (OnDevice) (T25).
+func (w Workload) DeviceShareOf() float64 {
+	switch {
+	case !w.OnDevice():
+		return 0
+	case w.DeviceShare == nil:
+		return 1
+	}
+	return clamp(*w.DeviceShare, 0, 1)
 }
 
 // FoundShare returns the share of the reads that find a record, within [0, 1]: 1 when not given.
@@ -408,25 +453,28 @@ func Detailed(w Workload, h Hypotheses) Detail {
 	objects := w.Objects
 	copies := objects * float64(w.RF)
 	record := (w.ObjectSize + h.RecordOverhead) * copies
-	onDevice := record * (1 + h.WriteOverhead) * h.Compression
+	placed := record * (1 + h.WriteOverhead) * h.Compression
 	stored := (w.ObjectSize + h.RecordOverhead) * h.Compression // one record copy, as stored
+	memory, device := w.MemoryShareOf(), w.DeviceShareOf()
 	var d Detail
-	if w.Engine == Memory {
+	if memory > 0 {
 		// Records in memory fill pre-allocated write blocks like a device's, compressed alike
-		// (storage-engine memory, 7.0+); ForDemand plans them at the storage fill.
-		d.DataRAM = record * (1 + h.WriteOverhead) * h.Compression
+		// (storage-engine memory, 7.0+, and the records a mixed cluster keeps there, T25);
+		// ForDemand plans them at the storage fill.
+		d.DataRAM = placed * memory
 	}
-	if w.OnDevice() {
-		d.Data = onDevice
+	if device > 0 {
+		d.Data = placed * device
 		// Records fill 8 MiB write blocks: the device writes the bytes of every copy, counted in
-		// 4 KiB blocks whatever the record size.
+		// 4 KiB blocks whatever the record size; every write, whichever namespace it reaches (T25).
 		d.WriteIOPS = w.WritesPerSec * float64(w.RF) * stored * h.DefragMult / DeviceBlockBytes
 	}
-	if w.Engine == Device && objects > 0 && stored > 0 {
+	if w.Engine == Device && objects > 0 && stored > 0 && device > 0 {
 		// A read that finds its record fetches the 4 KiB blocks the record spans, unless a cache
 		// serves it (the cache share is measured over the reads that reach the storage); one that
-		// finds nothing stops at the primary index. Without a record, or with records of no bytes,
-		// no read finds anything on the device.
+		// finds nothing stops at the primary index. Without a record, with records of no bytes, or
+		// with none on the device, no read finds anything there. Every read is charged its blocks,
+		// whichever namespace it reaches: the engine says how reads are served (T25).
 		d.BlocksPerRead = max(ceilRatio(stored/DeviceBlockBytes), 1)
 		d.ReadIOPS = w.ReadsPerSec * w.FoundShare() * (1 - h.CacheHit) * d.BlocksPerRead
 	}

@@ -1290,3 +1290,47 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   (champ), `TestFormBoundsAreTheServers` (bornes) ; `testdata/wellness-requests.jsonl` porte la part.
 - **wellness** (sa T61) : mesure les lectures servies par la mémoire et par les disques (part des
   lectures de chaque namespace) et envoie toujours la part. Déployer le sizer d'abord.
+
+## T28 — Compression : écritures de réplique (8.2), compression sur disque et XDR, curseurs de 30 à 60 % d'octets gagnés
+
+- Demande de l'utilisateur (2026-12-01) : ajouter les nouvelles options de compression d'Aerospike et la
+  compression sur disque, chacune avec un curseur de taux de compression entre 30 et 60 %. Choix de
+  l'utilisateur : le pourcentage est la **part des octets gagnés** (50 % = l'enregistrement pèse la
+  moitié), le sens du gain XDR déjà dans l'outil ; la part stockée de l'API reste 1 − gain.
+- **Ce qu'Aerospike offre** (docs relues le 2026-12-01). Database 8.2.0 (2026-09-29, EE, désactivé par
+  défaut) compresse en zstd le trafic intra-cluster : les écritures de réplique
+  (`replication-compression-mode` none / zstd / delta-zstd, ce dernier n'envoyant que les octets changés
+  depuis la version que la réplique détient), les migrations (`migrate-compression-mode`) et la
+  synchronisation SMD (`smd-compression-mode`), niveaux −10 à 22. Un enregistrement compressé au repos
+  traverse la fabric sous sa forme stockée, que la compression de ligne laisse telle quelle (le format
+  plat est le format de réplication depuis 4.5.3.2). Compression de stockage : `compression` none / lz4 /
+  snappy / zstd sur les moteurs device, pmem et mémoire (7.0+) ; `data_compression_ratio` = taille
+  compressée ÷ non compressée ; la documentation ne donne aucun taux typique, d'où la plage demandée.
+- **API** (changement additif) : `network.replication_compression` (booléen, faux par défaut, comme chez
+  Aerospike) et `network.replication_compression_gain` (part gagnée, 0,5 par défaut, bornée à [0 ; 0,9]
+  avec un `clamp`, comme `compression_gain`, la borne devenant `network.MaxCompressionGain`) ;
+  `hypotheses.compression` (part stockée) et `network.xdr_compression` / `compression_gain` inchangés.
+- **Modèle réseau** (`network.Estimate` reçoit la part stockée des enregistrements) : dans une région
+  multi-AZ, les sauts de réplique (une copie vers chaque autre rack et les copies au-delà d'une par rack ;
+  sans rack-awareness, RF − 1 répliques × (AZ − 1) ÷ AZ) portent l'enregistrement sous sa forme stockée
+  (× compression) quand il est compressé au repos, sinon × (1 − gain) avec la compression de réplication ;
+  le saut client→maître et les lectures restent entiers. Le trafic XDR garde sa propre compression, quelle
+  que soit la forme stockée. Migrations et SMD : trafic transitoire, non modélisé (la page le dit). Aucun
+  nombre de nœuds ne change : le stockage, la RAM et l'IO suivaient déjà la part stockée (T9, T14).
+- **Interface** : panneau « Compression » sous la charge, trois bascules, chacune avec un curseur
+  « Saves N % » de 30 à 60 % (départ 50) : Storage compression (le curseur édite 1 −
+  `hypotheses.compression` ; éteinte, la part stockée vaut 1), Replica-write compression (en multi-AZ),
+  XDR compression (en multi-région ; déplacée du panneau réseau). Une valeur préremplie hors plage
+  (lien) élargit le curseur pour montrer ce que l'estimation utilise. « Default hypotheses » et le badge
+  what-if laissent la compression ; « Reset » éteint tout. Les indicateurs stockage et mémoire disent
+  « records compressed to N % of their size », la note réseau ce que portent les écritures de réplique.
+- **Effets** sur l'exemple par défaut (compression éteinte : rien ne change, 6 nœuds, 466 452 Go/mois) :
+  50 % gagnés sur le stockage → 1 331 → 666 Go à placer, 396 485 Go/mois inter-AZ (les répliques
+  pèsent la moitié) ; compression de réplication à 50 % seule → même trafic ; les deux → la forme stockée
+  seule compte ; 6 nœuds dans tous les cas.
+- **Tests** : `TestReplicaWritesCarryTheRecordAsStoredOrWireCompressed` et `TestBoundedTellsEveryClamp`
+  (réseau), `TestReplicaWritesCrossAZsAsStored` (plan), `TestPagesAndAssets`, `TestDefaults` et
+  `TestSlidersSpanThirtyToSixtyPercentSaved` (web ; `TestFormBoundsAreTheServers` ne porte plus que sur
+  les champs numériques, les curseurs ayant leur propre plage).
+- **wellness** : rien à changer. Il n'envoie pas ces options (désactivées par défaut) et la compression
+  mesurée est déjà dans la taille stockée qu'il transmet (T12) ; ses nombres de nœuds sont inchangés.

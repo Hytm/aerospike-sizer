@@ -589,7 +589,7 @@ func TestRecommendPicksTheCheapestComfortableFit(t *testing.T) {
 	// No other instance type reaches a comfortable fit for less, nodes penalty included.
 	best := score(o.Instance.PriceHour, o.Nodes)
 	for _, inst := range p.Instances {
-		if n, ok := comfortableNodes(d, OfInstance(inst), h, l); ok && score(inst.PriceHour, n) < best-1e-9 {
+		if n, ok := ComfortableNodes(d, OfInstance(inst), h, l); ok && score(inst.PriceHour, n) < best-1e-9 {
 			t.Errorf("%s × %d scores %v, under %s × %d at %v", inst.Name, n, score(inst.PriceHour, n), o.Instance.Name, o.Nodes, best)
 		}
 	}
@@ -931,7 +931,7 @@ func TestRecommendWithADenseLayoutFillsEveryRack(t *testing.T) {
 		t.Errorf("%s × %d scores %v, under the recommendation %s × %d", dense.Instance.Name, dense.Nodes, best, o.Instance.Name, o.Nodes)
 	}
 	for _, inst := range p.Instances {
-		if n, ok := comfortableNodes(d, OfInstance(inst), h, l.Dense(BestNodesPerRack)); ok && score(inst.PriceHour, n) < best-1e-9 {
+		if n, ok := ComfortableNodes(d, OfInstance(inst), h, l.Dense(BestNodesPerRack)); ok && score(inst.PriceHour, n) < best-1e-9 {
 			t.Errorf("%s × %d scores %v, under %s × %d at %v", inst.Name, n, score(inst.PriceHour, n), dense.Instance.Name, dense.Nodes, best)
 		}
 	}

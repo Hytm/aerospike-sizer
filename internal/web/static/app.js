@@ -270,6 +270,7 @@
     var id = ++seq, body = clone(req);
     body.rows = rows;
     body.auto = auto;
+    body.draft = draft();
     post("/api/plan", body).then(function (resp) {
       if (id !== seq) return; // a newer request is on its way
       $("failure").hidden = true;
@@ -297,7 +298,7 @@
     $("clamps").innerHTML = (r.clamps || []).map(function (c) { return '<div class="notice warn small">' + esc(c.note) + "</div>"; }).join("");
     $("pricesNote").textContent = pricesNote(r.pricing.basis, r.workload.shadow);
     $("notes").innerHTML = r.notes.map(function (n) { return '<div class="notice warn small">' + esc(n) + "</div>"; }).join("");
-    if (!addNodesTouched && r.generic.nodes) $("addNodes").value = r.generic.nodes;
+    renderDraft(r);
   }
 
   // over tells whether a load passes a limit by more than the error of the arithmetic, as the fit
@@ -519,6 +520,28 @@
       '<td><button class="btn icon danger" type="button" data-remove="' + esc(row.id) + '" title="Remove">✕</button></td></tr>';
   }
 
+  // draft is the configuration the add row composes, which the server sizes with the plan (T30).
+  function draft() {
+    return { provider: $("addProvider").value, region: $("addRegion").value, instance: $("addInstance").value };
+  }
+
+  // renderDraft proposes, in the Nodes field of the add row, the fewest nodes of the chosen type that
+  // fit comfortably, as the recommendation counts them, else the fewest that hold the ceilings; the
+  // generic count stands when no count of the type suits the workload. A count typed stays until
+  // the type changes.
+  function renderDraft(r) {
+    var d = r.draft, name = d ? d.instance : $("addInstance").value, hint = "";
+    if (d && d.nodes) {
+      hint = d.nodes + " × " + name + ": the fewest nodes of this type that " +
+        (d.status === "ok" ? "keep every load under " + pct(tight) + "." : "hold the ceilings; no count keeps every load under " + pct(tight) + ".");
+    } else if (d) {
+      hint = "No node count of " + name + " suits this workload; the count of the generic node stands.";
+    }
+    $("addNodesHint").textContent = hint;
+    var n = d && d.nodes ? d.nodes : r.generic.nodes;
+    if (!addNodesTouched && n) $("addNodes").value = n;
+  }
+
   // ---- Configurations ----
 
   function findRow(id) {
@@ -633,8 +656,14 @@
     if ($("addInstance").selectedIndex < 0) $("addInstance").selectedIndex = 0;
   }
 
-  $("addProvider").addEventListener("change", fillAddForm);
-  $("addRegion").addEventListener("change", fillInstances);
+  // A change of type asks the server for its count: a count typed for the previous type is dropped.
+  function draftChanged() {
+    addNodesTouched = false;
+    schedule(0);
+  }
+  $("addProvider").addEventListener("change", function () { fillAddForm(); draftChanged(); });
+  $("addRegion").addEventListener("change", function () { fillInstances(); draftChanged(); });
+  $("addInstance").addEventListener("change", draftChanged);
   $("addNodes").addEventListener("input", function () { addNodesTouched = true; });
   $("addRow").addEventListener("click", function () {
     rows.push({

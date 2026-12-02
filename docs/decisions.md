@@ -1361,3 +1361,27 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
 - **Tests** : `TestPagesAndAssets` vérifie l'ordre de la page (formulaire, compteur, rappel, nœud
   générique, KPI, réseau, comparaison) et que chaque libellé de champ enveloppe son texte.
 - **wellness** : rien à changer, aucune convention de dimensionnement n'est touchée.
+
+## T30 — Ligne d'ajout de la comparaison : le nombre de nœuds proposé est celui qui convient au type choisi
+
+- Demande de l'utilisateur (2026-12-02, suite de T29) : le champ « Nodes » de la ligne d'ajout
+  proposait le compte du nœud générique (26) quel que soit le type choisi, jusqu'à un i8g.large à
+  2 vCPU ; il doit proposer le nombre qui convient au type.
+- **API** (changement additif) : la requête de `/api/plan` accepte `draft` (`provider`, `region`,
+  `instance`) : la configuration que la ligne d'ajout compose. La réponse rend alors `draft`
+  (`provider`, `region`, `instance`, `nodes`, `status`) : le plus petit nombre de nœuds du type qui
+  tient confortablement (chaque charge sous 85 %, règles de topologie respectées), compté comme la
+  recommandation compte chaque type (`sizing.ComfortableNodes`, exporté), sinon le plus petit qui
+  tient les plafonds (`Size`), avec l'adéquation à ce nombre ; `nodes` 0 et `insufficient` quand
+  aucun nombre ne convient. Type inconnu ou non offert dans la région : pas de `draft`, et pas de
+  note (rien n'est ajouté). Sans `draft` dans la requête, rien ne change.
+- **Interface** : chaque requête de plan porte le brouillon de la ligne d'ajout ; un changement de
+  fournisseur, de région ou de type redemande le plan et le champ « Nodes » reprend le nombre rendu
+  (un nombre saisi ne tient que jusqu'au changement de type) ; sans nombre qui convienne, le compte
+  générique reste. Une ligne sous la ligne d'ajout dit ce que vaut le nombre proposé (« 11 ×
+  i8g.12xlarge: the fewest nodes of this type that keep every load under 85% », ou qu'il tient les
+  plafonds sans confort, ou qu'aucun nombre du type ne convient).
+- **Tests** : `TestDraftIsSizedLikeARecommendation` (plan : le type recommandé reçoit le nombre
+  recommandé, un gabarit inadapté 0, un type inconnu ou une région inconnue aucun brouillon ni
+  note), `TestPlanSizesTheDraft` et `TestPagesAndAssets` (web).
+- **wellness** : rien à changer ; il n'envoie pas de `draft`.

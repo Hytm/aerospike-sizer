@@ -79,8 +79,24 @@ func TestPagesAndAssets(t *testing.T) {
 		t.Errorf("home: no %s input", want)
 	}
 	// The primary index takes any decimal, as wellness sends its effective bytes per record copy.
-	if want := `<span class="unit">B per record copy</span><input type="number" data-path="hypotheses.index_bytes" min="0" step="any">`; !strings.Contains(body, want) {
+	if want := `<span class="unit">B per record copy</span></span><input type="number" data-path="hypotheses.index_bytes" min="0" step="any">`; !strings.Contains(body, want) {
 		t.Errorf("home: no %s input", want)
+	}
+	// The count of nodes sits with the generic node it counts, the recommendation of each provider
+	// recalled beside it, and the cost comparison follows the results in their column (T29).
+	at := func(s string) int {
+		i := strings.Index(body, s)
+		if i < 0 {
+			t.Fatalf("home: no %s", s)
+		}
+		return i
+	}
+	if !(at("</form>") < at(`id="nodes"`) && at(`id="nodes"`) < at(`id="picks"`) && at(`id="picks"`) < at(`data-path="node.vcpu"`) &&
+		at(`data-path="node.vcpu"`) < at(`id="kpis"`) && at(`id="network"`) < at(`id="compare"`) && at(`id="compare"`) < at(`class="addrow"`)) {
+		t.Errorf("home: the generic node, the picks and the comparison are out of place")
+	}
+	if strings.Count(body, `<label class="f"`) != strings.Count(body, `<span class="t">`) {
+		t.Errorf("home: a field label does not wrap its text in a span, which sets its control at the bottom of its row")
 	}
 	// The comparison chooses its pricing basis; the regions of the recommendations come from the catalog.
 	if want := `data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>`; !strings.Contains(body, want) || !strings.Contains(body, `id="pricing"`) {

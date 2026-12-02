@@ -34,13 +34,13 @@
       <section class="panel">
         <h3>Workload</h3>
         <div class="fields">
-          <label class="f">Average record size <span class="unit">bytes</span><input type="number" data-path="workload.object_size" min="1" step="1"></label>
-          <label class="f">Records <span class="unit">master copies</span><input type="number" data-path="workload.objects" min="0" step="1000000"></label>
+          <label class="f"><span class="t">Average record size <span class="unit">bytes</span></span><input type="number" data-path="workload.object_size" min="1" step="1"></label>
+          <label class="f"><span class="t">Records <span class="unit">master copies</span></span><input type="number" data-path="workload.objects" min="0" step="1000000"></label>
           <div class="fields two">
-            <label class="f">Reads/s<input type="number" data-path="workload.reads_per_sec" min="0" step="1000"></label>
-            <label class="f">Writes/s<input type="number" data-path="workload.writes_per_sec" min="0" step="1000"></label>
+            <label class="f"><span class="t">Reads/s</span><input type="number" data-path="workload.reads_per_sec" min="0" step="1000"></label>
+            <label class="f"><span class="t">Writes/s</span><input type="number" data-path="workload.writes_per_sec" min="0" step="1000"></label>
           </div>
-          <label class="f" data-when="readsDevice">Reads that find a record <span class="unit">%, only these read record blocks; a miss stops at the primary index</span><input type="number" data-path="workload.reads_found" data-scale="100" min="0" max="100" step="0.1"></label>
+          <label class="f" data-when="readsDevice"><span class="t">Reads that find a record <span class="unit">%, only these read record blocks; a miss stops at the primary index</span></span><input type="number" data-path="workload.reads_found" data-scale="100" min="0" max="100" step="0.1"></label>
           <div class="f">Replication factor
             <div class="seg" role="group" aria-label="Replication factor" data-path="workload.rf" data-type="int" data-label="RF{v}"><button type="button" data-v="1">RF1</button><button type="button" data-v="2">RF2</button><button type="button" data-v="3">RF3</button></div>
           </div>
@@ -49,12 +49,12 @@
           </div>
           <label class="check" data-when="memory"><input type="checkbox" data-path="workload.persist"> <span>Persisted on a device <span class="muted small">records also written to NVMe</span></span></label>
           <div class="fields two" data-when="mixed">
-            <label class="f">Records in memory <span class="unit">% of the record bytes</span><input type="number" data-path="workload.memory_share" data-scale="100" min="0" max="100" step="0.1"></label>
-            <label class="f">Records on device <span class="unit">% of the record bytes</span><input type="number" data-path="workload.device_share" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t">Records in memory <span class="unit">% of the record bytes</span></span><input type="number" data-path="workload.memory_share" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t">Records on device <span class="unit">% of the record bytes</span></span><input type="number" data-path="workload.device_share" data-scale="100" min="0" max="100" step="0.1"></label>
           </div>
           <div class="fields two" data-when="mixed">
-            <label class="f">Reads from device <span class="unit">% of the reads, the others served from memory</span><input type="number" data-path="workload.reads_from_device" data-scale="100" min="0" max="100" step="0.1"></label>
-            <label class="f">Writes to device <span class="unit">% of the writes, those of the namespaces kept in memory only write no block</span><input type="number" data-path="workload.writes_to_device" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t">Reads from device <span class="unit">% of the reads, the others served from memory</span></span><input type="number" data-path="workload.reads_from_device" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t">Writes to device <span class="unit">% of the writes, those of the namespaces kept in memory only write no block</span></span><input type="number" data-path="workload.writes_to_device" data-scale="100" min="0" max="100" step="0.1"></label>
           </div>
           <p class="small muted" data-when="mixed">Mixed placement: namespaces keep their records in memory, on a device or both, a record possibly in both. The bytes in memory are planned there at the storage fill, those on a device on NVMe; only the reads from device read record blocks, and only the writes to device write them. <button class="btn" type="button" id="unmix">Place by the engine</button></p>
           <label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow"> <span>Shadow drives <span class="muted small">each NVMe drive mirrored to a persistent network volume of its size, priced with the node</span></span></label>
@@ -62,7 +62,7 @@
             <div class="seg" role="group" aria-label="Primary index" data-path="workload.index_on"><button type="button" data-v="ram">In RAM</button><button type="button" data-v="flash">On flash (all-flash)</button></div>
           </div>
           <p class="small muted" data-when="memory">An in-memory namespace keeps its primary index in memory (64 B per copy); its records fill pre-allocated write blocks, planned at the storage fill like a device.</p>
-          <label class="f">Secondary index entries <span class="unit">per record, all indexes</span><input type="number" data-path="workload.sindex_entries" min="0" step="1"></label>
+          <label class="f"><span class="t">Secondary index entries <span class="unit">per record, all indexes</span></span><input type="number" data-path="workload.sindex_entries" min="0" step="1"></label>
           <div class="f" data-when="sindex">Secondary indexes
             <div class="seg" role="group" aria-label="Secondary indexes" data-path="workload.sindex_on"><button type="button" data-v="ram">In RAM</button><button type="button" data-v="flash">On flash</button></div>
           </div>
@@ -75,46 +75,33 @@
         <p class="small muted">Each compression saves a share of the bytes it applies to, 30 to 60 % as measured on comparable data (lz4 saves the least, zstd the most). Records compressed at rest weigh less on storage, in memory, on the device IO and on the replica writes between nodes, which carry them as stored.</p>
         <label class="check"><input type="checkbox" id="storageCompression"> <span>Storage compression <span class="muted small">lz4, snappy or zstd; on device and in memory (7.0+)</span></span></label>
         <div class="slider" data-when="storageCompression">
-          <label class="f">Saves <output>50%</output> of the record bytes<input type="range" data-path="hypotheses.compression" data-saved data-scale="100" min="30" max="60" step="1" value="50" aria-label="Storage compression, share of the bytes saved"></label>
+          <label class="f"><span class="t">Saves <output>50%</output> of the record bytes</span><input type="range" data-path="hypotheses.compression" data-saved data-scale="100" min="30" max="60" step="1" value="50" aria-label="Storage compression, share of the bytes saved"></label>
           <div class="ends small muted"><span>30%</span><span>60%</span></div>
         </div>
         <label class="check" data-when="az"><input type="checkbox" data-path="network.replication_compression"> <span>Replica-write compression <span class="muted small">8.2+, zstd or delta-zstd on the fabric: the replica writes that cross AZs; a record compressed at rest crosses as stored</span></span></label>
         <div class="slider" data-when="replicationCompression">
-          <label class="f">Saves <output>50%</output> of each replica write<input type="range" data-path="network.replication_compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="Replica-write compression, share of the bytes saved"></label>
+          <label class="f"><span class="t">Saves <output>50%</output> of each replica write</span><input type="range" data-path="network.replication_compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="Replica-write compression, share of the bytes saved"></label>
           <div class="ends small muted"><span>30%</span><span>60%</span></div>
         </div>
         <label class="check" data-when="region"><input type="checkbox" data-path="network.xdr_compression"> <span>XDR compression <span class="muted small">zstd on the records shipped between regions</span></span></label>
         <div class="slider" data-when="xdrCompression">
-          <label class="f">Saves <output>50%</output> of the XDR volume<input type="range" data-path="network.compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="XDR compression, share of the bytes saved"></label>
+          <label class="f"><span class="t">Saves <output>50%</output> of the XDR volume</span><input type="range" data-path="network.compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="XDR compression, share of the bytes saved"></label>
           <div class="ends small muted"><span>30%</span><span>60%</span></div>
         </div>
         <p class="small muted">Migration and SMD sync compression (8.2+) only move transient traffic, which this estimate does not include.</p>
       </section>
 
       <section class="panel">
-        <h3>Generic node</h3>
-        <p class="small muted">First estimate, independent of any provider; the cost comparison refines it per instance type.</p>
-        <div class="fields">
-          <div class="fields two">
-            <label class="f">vCPU<input type="number" data-path="node.vcpu" min="1" step="1"></label>
-            <label class="f">RAM <span class="unit">GiB</span><input type="number" data-path="node.ram_gib" min="1" step="1"></label>
-            <label class="f">NVMe, raw <span class="unit">TB</span><input type="number" data-path="node.storage_tb" min="0.1" step="0.05"></label>
-            <label class="f">Sustained IOPS <span class="unit">4 KiB random reads</span><input type="number" data-path="node.iops" min="1000" step="1000"></label>
-          </div>
-        </div>
-      </section>
-
-      <section class="panel">
         <h3>Hypotheses <span class="badge sev-warning" id="whatif" hidden>what-if</span></h3>
         <p class="small muted">Ceilings: the highest share of each resource a node may use at peak.</p>
         <div class="fields two">
-          <label class="f">Storage fill <span class="unit">%</span><input type="number" data-path="hypotheses.storage_fill" data-scale="100" min="5" max="100"></label>
-          <label class="f">RAM fill <span class="unit">%</span><input type="number" data-path="hypotheses.ram_fill" data-scale="100" min="5" max="100"></label>
-          <label class="f">CPU ceiling <span class="unit">%</span><input type="number" data-path="hypotheses.cpu_target" data-scale="100" min="5" max="100"></label>
-          <label class="f">IO ceiling <span class="unit">%</span><input type="number" data-path="hypotheses.io_target" data-scale="100" min="5" max="100"></label>
-          <label class="f">OS reserve <span class="unit">GiB, at least</span><input type="number" data-path="hypotheses.os_reserve_gib" min="0" step="1"></label>
-          <label class="f">OS reserve <span class="unit">% of RAM</span><input type="number" data-path="hypotheses.os_reserve_pct" data-scale="100" min="0" max="90"></label>
-          <label class="f">Transactions <span class="unit">/s per vCPU</span><input type="number" data-path="hypotheses.ops_per_vcpu" min="100" step="100"></label>
+          <label class="f"><span class="t">Storage fill <span class="unit">%</span></span><input type="number" data-path="hypotheses.storage_fill" data-scale="100" min="5" max="100"></label>
+          <label class="f"><span class="t">RAM fill <span class="unit">%</span></span><input type="number" data-path="hypotheses.ram_fill" data-scale="100" min="5" max="100"></label>
+          <label class="f"><span class="t">CPU ceiling <span class="unit">%</span></span><input type="number" data-path="hypotheses.cpu_target" data-scale="100" min="5" max="100"></label>
+          <label class="f"><span class="t">IO ceiling <span class="unit">%</span></span><input type="number" data-path="hypotheses.io_target" data-scale="100" min="5" max="100"></label>
+          <label class="f"><span class="t">OS reserve <span class="unit">GiB, at least</span></span><input type="number" data-path="hypotheses.os_reserve_gib" min="0" step="1"></label>
+          <label class="f"><span class="t">OS reserve <span class="unit">% of RAM</span></span><input type="number" data-path="hypotheses.os_reserve_pct" data-scale="100" min="0" max="90"></label>
+          <label class="f"><span class="t">Transactions <span class="unit">/s per vCPU</span></span><input type="number" data-path="hypotheses.ops_per_vcpu" min="100" step="100"></label>
         </div>
         <div class="f">Keep the ceilings after the loss of
           <div class="seg" role="group" aria-label="Loss the ceilings must survive" data-path="hypotheses.loss"><button type="button" data-v="none">Nothing</button><button type="button" data-v="node">One node</button><button type="button" data-v="rack">One rack</button></div>
@@ -122,16 +109,16 @@
         <details>
           <summary class="small">Growth, index, overheads, cache</summary>
           <div class="fields two">
-            <label class="f">Growth <span class="unit">%, records and throughput</span><input type="number" data-path="hypotheses.growth" data-scale="100" min="0" step="5"></label>
-            <label class="f">Primary index <span class="unit">B per record copy</span><input type="number" data-path="hypotheses.index_bytes" min="0" step="any"></label>
-            <label class="f">Write-block overhead <span class="unit">%, device space on top of the records</span><input type="number" data-path="hypotheses.write_overhead" data-scale="100" min="0" step="1"></label>
-            <label class="f">Defrag <span class="unit">× device writes</span><input type="number" data-path="hypotheses.defrag_mult" min="1" step="0.05"></label>
-            <label class="f">Reads served by a cache <span class="unit">%, cache_read_pct of a live cluster; 0 unless measured</span><input type="number" data-path="hypotheses.cache_hit" data-scale="100" min="0" max="100" step="0.1"></label>
-            <label class="f">Record overhead <span class="unit">B, if the size is the payload only</span><input type="number" data-path="hypotheses.record_overhead" min="0" step="1"></label>
-            <label class="f">Sprig fill <span class="unit">%, all-flash</span><input type="number" data-path="hypotheses.sprig_fill" data-scale="100" min="5" max="100"></label>
-            <label class="f">RAM per sprig <span class="unit">bytes</span><input type="number" data-path="hypotheses.sprig_ram_bytes" min="0" step="1"></label>
-            <label class="f">Secondary index entry <span class="unit">bytes</span><input type="number" data-path="hypotheses.sindex_entry_bytes" min="0" step="1"></label>
-            <label class="f">Secondary index sparseness <span class="unit">×, 1.5 average, 2 worst</span><input type="number" data-path="hypotheses.sindex_sparseness" min="1" step="0.1"></label>
+            <label class="f"><span class="t">Growth <span class="unit">%, records and throughput</span></span><input type="number" data-path="hypotheses.growth" data-scale="100" min="0" step="5"></label>
+            <label class="f"><span class="t">Primary index <span class="unit">B per record copy</span></span><input type="number" data-path="hypotheses.index_bytes" min="0" step="any"></label>
+            <label class="f"><span class="t">Write-block overhead <span class="unit">%, device space on top of the records</span></span><input type="number" data-path="hypotheses.write_overhead" data-scale="100" min="0" step="1"></label>
+            <label class="f"><span class="t">Defrag <span class="unit">× device writes</span></span><input type="number" data-path="hypotheses.defrag_mult" min="1" step="0.05"></label>
+            <label class="f"><span class="t">Reads served by a cache <span class="unit">%, cache_read_pct of a live cluster; 0 unless measured</span></span><input type="number" data-path="hypotheses.cache_hit" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t">Record overhead <span class="unit">B, if the size is the payload only</span></span><input type="number" data-path="hypotheses.record_overhead" min="0" step="1"></label>
+            <label class="f"><span class="t">Sprig fill <span class="unit">%, all-flash</span></span><input type="number" data-path="hypotheses.sprig_fill" data-scale="100" min="5" max="100"></label>
+            <label class="f"><span class="t">RAM per sprig <span class="unit">bytes</span></span><input type="number" data-path="hypotheses.sprig_ram_bytes" min="0" step="1"></label>
+            <label class="f"><span class="t">Secondary index entry <span class="unit">bytes</span></span><input type="number" data-path="hypotheses.sindex_entry_bytes" min="0" step="1"></label>
+            <label class="f"><span class="t">Secondary index sparseness <span class="unit">×, 1.5 average, 2 worst</span></span><input type="number" data-path="hypotheses.sindex_sparseness" min="1" step="0.1"></label>
           </div>
         </details>
         <div class="actions"><button class="btn small" type="button" id="resetHyp">Default hypotheses</button></div>
@@ -141,11 +128,21 @@
     <div class="results">
       <section class="panel">
         <div class="hero">
-          <div class="count"><span id="nodes">—</span><small>nodes</small></div>
+          <div class="count"><span id="nodes">—</span><small>nodes</small><span class="of">of the generic node</span></div>
           <div class="why">
             <span class="badge" id="binding">…</span> <span class="nature" title="Computed from the hypotheses: an estimate">estimated</span>
             <p id="explain" class="muted"></p>
             <div id="checks"></div>
+            <div id="picks" class="picks small" hidden></div>
+          </div>
+        </div>
+        <div class="generic">
+          <div class="gh"><strong>Generic node</strong> <span class="muted small">first estimate, independent of any provider: the cost comparison below refines it per instance type.</span></div>
+          <div class="fields four">
+            <label class="f"><span class="t">vCPU</span><input type="number" data-path="node.vcpu" min="1" step="1"></label>
+            <label class="f"><span class="t">RAM <span class="unit">GiB</span></span><input type="number" data-path="node.ram_gib" min="1" step="1"></label>
+            <label class="f"><span class="t">NVMe, raw <span class="unit">TB</span></span><input type="number" data-path="node.storage_tb" min="0.1" step="0.05"></label>
+            <label class="f"><span class="t">Sustained IOPS <span class="unit">4 KiB random reads</span></span><input type="number" data-path="node.iops" min="1000" step="1000"></label>
           </div>
         </div>
         <div class="grid k4" id="kpis"></div>
@@ -168,7 +165,7 @@
           <div class="f" data-when="activeRack">Client placement
             <div class="seg" role="group" aria-label="Client placement" data-path="network.client_placement"><button type="button" data-v="distributed">Every AZ</button><button type="button" data-v="single">The active rack's AZ</button></div>
           </div>
-          <label class="f" data-when="coLocated">Residual cross-AZ reads <span class="unit">%, fallback and rebalancing</span><input type="number" data-path="network.residual_read" data-scale="100" min="0" max="100"></label>
+          <label class="f" data-when="coLocated"><span class="t">Residual cross-AZ reads <span class="unit">%, fallback and rebalancing</span></span><input type="number" data-path="network.residual_read" data-scale="100" min="0" max="100"></label>
         </div>
         <div class="netfields" data-when="region">
           <div class="f">Regions
@@ -189,38 +186,38 @@
         <p class="small muted" data-when="az">Rates are the fully-loaded cost per GB moved between the AZs of a region: AWS bills both directions ($0.01/GB each way, 0.02), Google Cloud egress only ($0.01 per GiB, entered here per GB), Azure nothing since May 2024 (0). Read on <span class="ratesAsOf"></span>; check the current billing of your provider.</p>
         <p class="small muted" data-when="region">Rates are the cost per GB shipped between regions, billed on egress by every provider: 0.02 per GB (AWS, Azure) or per GiB (Google Cloud) between two regions of the same continent, more for other pairs. Read on <span class="ratesAsOf"></span>; check the current billing of your provider.</p>
       </section>
+
+    <section class="panel" id="compare">
+      <h3>Cost comparison</h3>
+      <p class="small muted">Each provider's recommended configuration for the workload, which follows the form: among the instance types offered in the region chosen below, the one with the lowest reference price on the basis chosen below, plus 2 % per node so that dozens of small nodes do not win over a sensible cluster, at the node count that keeps every load under 85 % of the usable capacity (the rule Aerospike Wellness applies too); then the configurations you add. arm64 marks the types with Arm processors (AWS Graviton, Google Axion). A configuration that is tight or short gets, when one exists, the cheapest instance type that fits comfortably with as many nodes. <strong>Nodes per rack:</strong> Aerospike recommends at least 2 nodes in every rack, ideally 3, so that losing a node takes a smaller share of the cluster and rolling restarts stay light; a configuration that holds fewer is remarked on, and a recommendation that holds fewer gets a second option sized by the same rule with at least 3 per rack (more, smaller nodes), the recommendation itself staying the best score. Changing the nodes of a recommendation keeps it as entered. With <strong>shadow drives</strong> (Workload), each NVMe drive of a node is mirrored to a persistent network volume at least as large (Aerospike's shadow device: EBS gp3, Hyperdisk Balanced or Premium SSD v2), priced on its capacity at the provider's US East reference rate and added to the node's price in the recommendation: a type with more NVMe than the workload needs then loses to a leaner one. The baseline performance those volumes include (3,000 IOPS, 125 MB/s per volume) covers the writes a drive mirrors; performance provisioned beyond it is not priced. Node counts never change.</p>
+      <div class="pricing" id="pricing">
+        <div class="f">Prices
+          <div class="seg" role="group" aria-label="Pricing basis" data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Configuration</th><th class="num">Nodes</th><th>Fit</th><th>Usage at peak<div class="small muted" id="ceilingsHead"></div></th><th class="num">Price<div class="small muted">$/node/hour</div></th><th class="num">Cost<div class="small muted">$/month</div></th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+          <tfoot>
+            <tr class="add">
+              <td colspan="7">
+                <div class="addrow">
+                  <label class="f"><span class="t">Provider</span><select id="addProvider"></select></label>
+                  <label class="f"><span class="t">Region</span><select id="addRegion"></select></label>
+                  <label class="f"><span class="t">Instance type</span><select id="addInstance"></select></label>
+                  <label class="f"><span class="t">Nodes</span><input type="number" id="addNodes" min="1" step="1"></label>
+                  <button class="btn primary" type="button" id="addRow">Add</button>
+                </div>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div id="notes"></div>
+    </section>
     </div>
   </div>
-
-  <section class="panel" id="compare">
-    <h3>Cost comparison</h3>
-    <p class="small muted">Each provider's recommended configuration for the workload, which follows the form: among the instance types offered in the region chosen below, the one with the lowest reference price on the basis chosen below, plus 2 % per node so that dozens of small nodes do not win over a sensible cluster, at the node count that keeps every load under 85 % of the usable capacity (the rule Aerospike Wellness applies too); then the configurations you add. arm64 marks the types with Arm processors (AWS Graviton, Google Axion). A configuration that is tight or short gets, when one exists, the cheapest instance type that fits comfortably with as many nodes. <strong>Nodes per rack:</strong> Aerospike recommends at least 2 nodes in every rack, ideally 3, so that losing a node takes a smaller share of the cluster and rolling restarts stay light; a configuration that holds fewer is remarked on, and a recommendation that holds fewer gets a second option sized by the same rule with at least 3 per rack (more, smaller nodes), the recommendation itself staying the best score. Changing the nodes of a recommendation keeps it as entered. With <strong>shadow drives</strong> (Workload), each NVMe drive of a node is mirrored to a persistent network volume at least as large (Aerospike's shadow device: EBS gp3, Hyperdisk Balanced or Premium SSD v2), priced on its capacity at the provider's US East reference rate and added to the node's price in the recommendation: a type with more NVMe than the workload needs then loses to a leaner one. The baseline performance those volumes include (3,000 IOPS, 125 MB/s per volume) covers the writes a drive mirrors; performance provisioned beyond it is not priced. Node counts never change.</p>
-    <div class="pricing" id="pricing">
-      <div class="f">Prices
-        <div class="seg" role="group" aria-label="Pricing basis" data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>
-      </div>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Configuration</th><th class="num">Nodes</th><th>Fit</th><th>Usage at peak<div class="small muted" id="ceilingsHead"></div></th><th class="num">Price<div class="small muted">$/node/hour</div></th><th class="num">Cost<div class="small muted">$/month</div></th><th></th></tr></thead>
-        <tbody id="rows"></tbody>
-        <tfoot>
-          <tr class="add">
-            <td colspan="7">
-              <div class="addrow">
-                <label class="f">Provider<select id="addProvider"></select></label>
-                <label class="f">Region<select id="addRegion"></select></label>
-                <label class="f">Instance type<select id="addInstance"></select></label>
-                <label class="f">Nodes<input type="number" id="addNodes" min="1" step="1"></label>
-                <button class="btn primary" type="button" id="addRow">Add</button>
-              </div>
-            </td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-    <div id="notes"></div>
-  </section>
 </main>
 <script src="/static/app.js?v={{.Assets}}"></script>
 </body>

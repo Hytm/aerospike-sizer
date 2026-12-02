@@ -49,7 +49,7 @@ header.top nav a { color: #d6e2f0; padding: 6px 10px; border-radius: 6px; white-
 header.top nav a.active, header.top nav a:hover { background: rgba(255,255,255,.12); color: #fff; text-decoration: none; }
 header.top .version { color: #d6e2f0; font-size: 12px; }
 
-main { max-width: 1320px; margin: 0 auto; padding: 22px 20px 60px; }
+main { max-width: 1440px; margin: 0 auto; padding: 22px 20px 60px; }
 .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 22px; align-items: start; }
 
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); margin-bottom: 16px; }
@@ -103,8 +103,11 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 /* Form */
 .fields { display: grid; gap: 10px; }
 .fields.two { grid-template-columns: 1fr 1fr; }
-.f { display: block; font-weight: 600; font-size: 12.5px; }
-.f input, .f select, .f .seg { margin-top: 4px; }
+.fields.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* A field stacks its label and its control; the control sits at the bottom, so that the controls of a
+   row line up whatever the length of their labels. */
+.f { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 12.5px; }
+.f > input, .f > select, .f > .seg { margin-top: auto; }
 .unit { font-weight: 400; color: var(--muted); font-size: 11.5px; }
 .check { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 0; cursor: pointer; }
 .check input { margin: 0; }
@@ -117,7 +120,7 @@ input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1
 .seg.wide { margin-bottom: 12px; }
 .slider { margin: 6px 0 2px; }
 .slider output { color: var(--accent); font-variant-numeric: tabular-nums; }
-.slider input[type=range] { display: block; width: 100%; margin: 6px 0 0; accent-color: var(--accent); }
+.slider input[type=range] { display: block; width: 100%; margin: 2px 0 0; accent-color: var(--accent); }
 .slider .ends { display: flex; justify-content: space-between; font-size: 11px; }
 details { margin-top: 12px; }
 details summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
@@ -125,11 +128,23 @@ details summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 [hidden] { display: none !important; }
 
 /* Results */
-.hero { display: flex; gap: 22px; align-items: center; margin-bottom: 14px; }
+.results { min-width: 0; }
+.hero { display: flex; gap: 22px; align-items: flex-start; margin-bottom: 14px; }
 .count { font-size: 46px; font-weight: 700; line-height: 1; color: var(--accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count small { font-size: 14px; font-weight: 500; color: var(--muted); margin-left: 6px; }
+.count .of { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-top: 6px; }
+.why { min-width: 0; }
 .why p { margin: 6px 0 0; }
-.kpi .gauge { margin-top: 8px; }
+/* The recommendation of each provider, recalled beside the count of generic nodes it refines. */
+.picks { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 8px; }
+.pick { white-space: nowrap; }
+.pick .badge { margin-left: 4px; }
+.generic { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px 12px; margin-bottom: 14px; }
+.generic .gh { margin-bottom: 8px; }
+/* A KPI keeps its gauge at the bottom: the gauges of a row line up whatever their notes. */
+.kpi { display: flex; flex-direction: column; gap: 2px; }
+.kpi .use { margin-top: auto; padding-top: 8px; }
+.kpi .gauge { margin-bottom: 4px; }
 .racks { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .rack { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; }
 .rack h4 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
@@ -168,6 +183,6 @@ tr.add td { border-bottom: 0; }
   .hero { flex-wrap: wrap; }
 }
 @media (max-width: 600px) {
-  .grid.k4 { grid-template-columns: 1fr 1fr; }
+  .grid.k4, .fields.four { grid-template-columns: 1fr 1fr; }
   .pricing { grid-template-columns: 1fr; }
 }

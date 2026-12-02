@@ -292,6 +292,7 @@
     renderPlacement(r);
     renderNetwork(r);
     renderRows(r);
+    renderPicks(r);
     // The inputs the server moved into their bounds, with what it used instead.
     $("clamps").innerHTML = (r.clamps || []).map(function (c) { return '<div class="notice warn small">' + esc(c.note) + "</div>"; }).join("");
     $("pricesNote").textContent = pricesNote(r.pricing.basis, r.workload.shadow);
@@ -332,7 +333,7 @@
     $("checks").innerHTML = g.checks.map(function (c) { return '<div class="notice warn small">' + esc(c) + "</div>"; }).join("");
     var titles = {
       storage: "Storage to place", ram: w.index_on === "flash" ? "Memory (index on flash)" : "Memory",
-      cpu: "CPU: " + count(d.tps) + " tx/s at the horizon", iops: "Device IOPS"
+      cpu: "CPU", iops: "Device IOPS"
     };
     $("kpis").innerHTML = RESOURCES.map(function (res) {
       var demand = d[res.key], ceiling = h[res.ceiling];
@@ -341,7 +342,7 @@
         return '<div class="kpi"><div class="l">' + titles[res.key] + '</div><div class="v">—</div><div class="n">' + why + "</div></div>";
       }
       var util = g.utilization[res.key] || 0, load = g.load[res.key] || 0, need = g.need[res.key];
-      var parts = [partsText(res.key, d)];
+      var parts = [res.key === "cpu" ? count(d.tps) + " transactions/s at the horizon" : partsText(res.key, d)];
       if (res.key === "storage" && d.flash_index > 0) parts.push("partition-tree-sprigs " + d.sprigs_per_partition);
       if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(pctTenth(w.device_share) + " of the record bytes on device");
       if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
@@ -355,10 +356,29 @@
       return '<div class="kpi"><div class="l">' + titles[res.key] + '</div><div class="v">' + amount(res.key, demand) + "</div>" +
         (parts ? '<div class="n">' + parts + "</div>" : "") +
         '<div class="n">' + needed + " · " + amount(res.key, g.usable[res.key]) + " usable per node</div>" +
-        (g.nodes ? gauge(util, ceiling, load) + '<div class="n">' + pct(util) + " used at peak · ceiling " + pct(ceiling) + (res.key === "ram" && d.data_ram > 0 ? " (records at the storage fill)" : "") + "</div>" : "") +
+        (g.nodes ? '<div class="use">' + gauge(util, ceiling, load) + '<div class="n">' + pct(util) + " used at peak · ceiling " + pct(ceiling) + (res.key === "ram" && d.data_ram > 0 ? " (records at the storage fill)" : "") + "</div></div>" : "") +
         "</div>";
     }).join("");
     $("ceilingsHead").textContent = "ceilings: " + RESOURCES.map(function (res) { return res.label + " " + pct(h[res.ceiling]); }).join(" · ");
+  }
+
+  // renderPicks recalls, beside the count of generic nodes, the configuration recommended to each
+  // provider: fewer or more nodes than the generic estimate, as its instance type is larger or
+  // smaller, which the cost comparison details.
+  function renderPicks(r) {
+    var best = cheapest(r.rows);
+    var picks = providers.map(function (p) {
+      var row = r.rows.find(function (x) { return x.auto && x.provider === p.key; });
+      if (!row) return "";
+      var i = row.instance, fit = row.fit.status;
+      return '<span class="pick"><span class="dot" style="background:' + esc(p.color) + '"></span> ' + esc(p.label) +
+        " <strong>" + row.nodes + " × " + esc(i.name) + "</strong> " +
+        '<span class="muted">' + i.vcpu + " vCPU · " + i.ram_gib + " GiB · " + usd(row.cost.total) + "/month</span>" +
+        (fit !== "ok" ? ' <span class="badge ' + FIT[fit][0] + '">' + FIT[fit][1] + "</span>" : "") +
+        (best && best.id === row.id ? ' <span class="badge sev-ok">lowest cost</span>' : "") + "</span>";
+    }).filter(Boolean);
+    $("picks").hidden = !picks.length;
+    $("picks").innerHTML = picks.length ? '<span class="muted">Recommended per provider, in the <a href="#compare">cost comparison</a>:</span>' + picks.join("") : "";
   }
 
   function renderPlacement(r) {

@@ -115,8 +115,9 @@ Choix techniques du sizer ; ils sont révisables. Une décision nouvelle s'ajout
   couleur (clair et sombre selon le système), bandeau, panneaux, KPI, jauges avec plafond, badges et
   pastilles de nature (« estimated », « live », « reference ») ; lien vers wellness dans le bandeau.
 - Formulaire à gauche (charge, nœud générique, hypothèses), résultats à droite (nœuds, KPI, placement
-  par rack, réseau), comparaison de coûts en pleine largeur dessous. Une recommandation dont on change les
-  nœuds devient une configuration à part, gardée telle quelle.
+  par rack, réseau), comparaison de coûts en pleine largeur dessous (amendé le 2026-12-02, T29 : le nœud
+  générique passe sous le compteur de nœuds et la comparaison dans la colonne des résultats). Une
+  recommandation dont on change les nœuds devient une configuration à part, gardée telle quelle.
 
 ## T9 — Modèle aligné sur le guide de capacité Aerospike
 
@@ -1334,3 +1335,29 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   les champs numériques, les curseurs ayant leur propre plage).
 - **wellness** : rien à changer. Il n'envoie pas ces options (désactivées par défaut) et la compression
   mesurée est déjà dans la taille stockée qu'il transmet (T12) ; ses nombres de nœuds sont inchangés.
+
+## T29 — Mise en page : le compteur de nœuds à côté du nœud générique qu'il compte, recommandations rappelées, comparaison dans la colonne des résultats
+
+- Demande de l'utilisateur (2026-12-02) : revoir la mise en page pour un meilleur alignement ; la page
+  disait « 26 nodes » en haut et recommandait 11 nœuds dans la comparaison, sans lien visible entre les
+  deux.
+- **Cause** : le compteur compte des nœuds génériques (16 vCPU, 128 Gio, 3,75 To, 200 000 IOPS par
+  défaut) réglés dans un panneau en bas du formulaire, hors de vue ; la comparaison recommande des
+  gabarits plus gros (i8g.12xlarge à 48 vCPU : 11 nœuds), ce que rien ne disait à côté du compteur.
+- **Interface** (T8 amendée) :
+  - le panneau « Generic node » quitte le formulaire pour le panneau de dimensionnement, juste sous le
+    compteur, qui dit « of the generic node » ; ses quatre champs tiennent sur une ligne ;
+  - sous l'explication, une ligne « Recommended per provider, in the cost comparison » rappelle, pour
+    chaque fournisseur dont la recommandation est listée, nœuds × type, vCPU, Gio et coût mensuel, avec
+    le badge d'adéquation quand elle n'est pas confortable et « lowest cost » sur la moins chère ; la
+    ligne se cache sans recommandation ;
+  - la comparaison de coûts rejoint la colonne des résultats, sous le réseau : plus de vide à droite du
+    formulaire ; largeur de page 1 440 px au lieu de 1 320 pour laisser sa place au tableau ;
+  - alignement des champs : chaque libellé enveloppe son texte (`span.t`) et le champ est une colonne
+    flex au contrôle poussé en bas, si bien que les contrôles d'une ligne s'alignent quelle que soit la
+    longueur des libellés ; alignement des KPI : jauge et usage en bas de la carte (`.use`), sur une
+    même ligne d'une carte à l'autre ; le titre « CPU: N tx/s at the horizon » devient « CPU », le
+    débit à l'horizon passant dans la note.
+- **Tests** : `TestPagesAndAssets` vérifie l'ordre de la page (formulaire, compteur, rappel, nœud
+  générique, KPI, réseau, comparaison) et que chaque libellé de champ enveloppe son texte.
+- **wellness** : rien à changer, aucune convention de dimensionnement n'est touchée.

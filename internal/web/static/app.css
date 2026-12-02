@@ -137,7 +137,7 @@ details summary { cursor: pointer; color: var(--muted); margin-bottom: 8px; }
 .why p { margin: 6px 0 0; }
 /* The recommendation of each provider, recalled beside the count of generic nodes it refines. */
 .picks { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 8px; }
-.pick { white-space: nowrap; }
+.pick strong { white-space: nowrap; } /* nodes × type stay together; the rest of a pick may wrap */
 .pick .badge { margin-left: 4px; }
 .generic { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px 12px; margin-bottom: 14px; }
 .generic .gh { margin-bottom: 8px; }

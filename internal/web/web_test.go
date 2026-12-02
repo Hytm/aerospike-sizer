@@ -127,6 +127,10 @@ func TestPagesAndAssets(t *testing.T) {
 	if want := `<label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow">`; !strings.Contains(body, want) {
 		t.Errorf("home: no %s input", want)
 	}
+	// The add row says what count it proposes for the chosen type (T30).
+	if !strings.Contains(body, `<p class="small muted" id="addNodesHint"></p>`) {
+		t.Errorf("home: no hint under the add row")
+	}
 	// The notes of the inputs the server bounded have their place under the prefill notice.
 	if !strings.Contains(body, `<div id="clamps"></div>`) {
 		t.Errorf("home: no place for the clamp notes")
@@ -235,6 +239,25 @@ func TestPlanKeepsDefaultsForMissingFields(t *testing.T) {
 
 // The pricing of a request picks the basis and the region of each recommendation; a provider left
 // out keeps its default region, and the next request starts from the defaults again (T21).
+// The plan sizes the configuration the add row composes, when the request names one (T30).
+func TestPlanSizesTheDraft(t *testing.T) {
+	srv := newTestServer(t)
+	resp, body := post(t, srv.URL+"/api/plan", "application/json", `{"auto":[],"draft":{"provider":"aws","region":"eu-west-3","instance":"i4i.2xlarge"}}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d: %s", resp.StatusCode, body)
+	}
+	var r plan.Response
+	if err := json.Unmarshal([]byte(body), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Draft == nil || r.Draft.Nodes < 1 || r.Draft.Status != sizing.OK || r.Draft.Instance != "i4i.2xlarge" || !strings.Contains(body, `"draft":{"provider":"aws","region":"eu-west-3","instance":"i4i.2xlarge","nodes":`) {
+		t.Errorf("draft = %+v", r.Draft)
+	}
+	if _, body := post(t, srv.URL+"/api/plan", "application/json", `{"auto":[]}`); strings.Contains(body, `"draft"`) {
+		t.Errorf("a plan without a draft answers one")
+	}
+}
+
 func TestPlanTakesThePricing(t *testing.T) {
 	srv := newTestServer(t)
 	plans := func(body string) plan.Response {

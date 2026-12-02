@@ -221,6 +221,33 @@ func TestAlternativeSkipsShapesWithoutUsableRAM(t *testing.T) {
 	}
 }
 
+// The add row's draft is sized as the recommendation sizes its type (T30): the recommended type
+// gets the recommended count; a type that suits the workload at no count gets none; an unknown
+// type, or one the region does not offer, gets no draft and no note.
+func TestDraftIsSizedLikeARecommendation(t *testing.T) {
+	req := DefaultRequest()
+	rec := Compute(req, referenceQuoter{}).Rows[0]
+	req.Draft = &DraftRequest{Provider: rec.Provider, Region: rec.Region.ID, Instance: rec.Instance.Name}
+	resp := Compute(req, referenceQuoter{})
+	if d := resp.Draft; d == nil || d.Nodes != rec.Nodes || d.Status != sizing.OK || d.Instance != rec.Instance.Name || d.Region != rec.Region.ID {
+		t.Errorf("draft = %+v, recommendation %d × %s", resp.Draft, rec.Nodes, rec.Instance.Name)
+	}
+	req.Workload.Objects = 1e14 // 16 PB of primary index
+	if d := Compute(req, referenceQuoter{}).Draft; d == nil || d.Nodes != 0 || d.Status != sizing.Short {
+		t.Errorf("oversized: draft = %+v", d)
+	}
+	req = DefaultRequest()
+	for _, d := range []DraftRequest{{Provider: "aws", Region: "eu-west-3", Instance: "nope"}, {Provider: "nope", Region: "x", Instance: "y"}, {Provider: "aws", Region: "nope", Instance: rec.Instance.Name}} {
+		req.Draft = &d
+		if resp := Compute(req, referenceQuoter{}); resp.Draft != nil || len(resp.Notes) != 0 {
+			t.Errorf("%+v: draft = %+v, notes %q", d, resp.Draft, resp.Notes)
+		}
+	}
+	if resp := Compute(DefaultRequest(), referenceQuoter{}); resp.Draft != nil {
+		t.Errorf("no draft asked: draft = %+v", resp.Draft)
+	}
+}
+
 func TestOversizedWorkloadLeavesANotePerProvider(t *testing.T) {
 	req := DefaultRequest()
 	req.Workload.Objects = 1e14 // 16 PB of primary index

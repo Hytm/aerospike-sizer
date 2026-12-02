@@ -155,7 +155,7 @@ func Recommend(insts []catalog.Instance, d Amounts, h Hypotheses, l Layout, r Ra
 			continue
 		}
 		holding.consider(inst, s.Nodes, r)
-		if n, ok := comfortableNodes(d, OfInstance(inst), h, l); ok {
+		if n, ok := ComfortableNodes(d, OfInstance(inst), h, l); ok {
 			comfortable.consider(inst, n, r)
 		}
 	}
@@ -186,9 +186,11 @@ func (c *candidate) consider(inst catalog.Instance, nodes int, r Rates) {
 	}
 }
 
-// comfortableNodes returns the fewest nodes of a shape that fit comfortably: the count the demand
-// divided by the tight threshold needs, one per AZ at least, confirmed by Evaluate.
-func comfortableNodes(d, node Amounts, h Hypotheses, l Layout) (int, bool) {
+// ComfortableNodes returns the fewest nodes of a shape that fit comfortably (every load under
+// TightLoad, the topology rules met): the count the demand divided by the tight threshold needs,
+// one per AZ at least, confirmed by Evaluate. The recommendation counts every type with it, and so
+// is the configuration the comparison's add row composes (T30).
+func ComfortableNodes(d, node Amounts, h Hypotheses, l Layout) (int, bool) {
 	s := Size(d.Scaled(TightLoad), node, h, l)
 	if s.Nodes == 0 {
 		return 0, false

@@ -54,6 +54,14 @@ type RowRequest struct {
 	Nodes    int    `json:"nodes"`
 }
 
+// DraftRequest is the configuration the add row of the comparison composes: a type to size before
+// it is added (T30).
+type DraftRequest struct {
+	Provider string `json:"provider"`
+	Region   string `json:"region"`
+	Instance string `json:"instance"`
+}
+
 // Request is the whole form.
 type Request struct {
 	Workload   sizing.Workload   `json:"workload"`
@@ -63,6 +71,7 @@ type Request struct {
 	Rows       []RowRequest      `json:"rows"`
 	Auto       []string          `json:"auto"` // providers whose recommended configuration is listed
 	Pricing    Pricing           `json:"pricing"`
+	Draft      *DraftRequest     `json:"draft,omitempty"` // the configuration the add row composes, to size
 }
 
 // Pricing is what the configurations are priced and recommended on (decision T21): a basis, and per
@@ -200,6 +209,17 @@ func (r *Row) each(fn func(*Row)) {
 	}
 }
 
+// Draft is the configuration the add row composes, sized (T30): the fewest nodes of its type that
+// fit comfortably, as the recommendation counts them, else the fewest that hold the ceilings, with
+// the fit at that count; no count at all (0, insufficient) when the type does not suit the workload.
+type Draft struct {
+	Provider string        `json:"provider"`
+	Region   string        `json:"region"`
+	Instance string        `json:"instance"`
+	Nodes    int           `json:"nodes"`
+	Status   sizing.Status `json:"status"`
+}
+
 // Response is what the interface shows.
 type Response struct {
 	Generic    Generic           `json:"generic"`
@@ -210,7 +230,8 @@ type Response struct {
 	Pricing    Pricing           `json:"pricing"`    // as normalized: a known basis, a known region per provider
 	Network    network.Traffic   `json:"network"`
 	Rows       []Row             `json:"rows"`
-	Pending    bool              `json:"pending"` // live prices are being looked up: ask again shortly
+	Draft      *Draft            `json:"draft,omitempty"` // the add row's type sized; nil when unknown or not offered
+	Pending    bool              `json:"pending"`         // live prices are being looked up: ask again shortly
 	// Notes are in English; NoteMessages are the same notes as codes and values, one for one (T22).
 	Notes        []string         `json:"notes"`
 	NoteMessages []sizing.Message `json:"note_messages"`
@@ -336,7 +357,36 @@ func Compute(req Request, q Quoter) Response {
 	for i := range resp.Rows {
 		resp.Rows[i].each(func(r *Row) { resp.Pending = resp.Pending || r.Price.Source == pricing.Pending })
 	}
+	if req.Draft != nil {
+		resp.Draft = c.draft(*req.Draft)
+	}
 	return resp
+}
+
+// draft sizes the configuration the add row composes (T30): the fewest nodes of its type that fit
+// comfortably, as Recommend counts every type, else the fewest that hold the ceilings; nil when the
+// type is unknown or not offered in the region, which is no matter for a note: the row is not added.
+func (c computation) draft(d DraftRequest) *Draft {
+	p, ok := catalog.Get(d.Provider)
+	if !ok {
+		return nil
+	}
+	region, okRegion := p.Region(d.Region)
+	inst, okInst := p.Instance(d.Instance)
+	if !okRegion || !okInst || !inst.OfferedIn(region.ID) {
+		return nil
+	}
+	node := sizing.OfInstance(inst)
+	out := &Draft{Provider: p.Key, Region: region.ID, Instance: inst.Name, Status: sizing.Short}
+	n, ok := sizing.ComfortableNodes(c.demand, node, c.hyp, c.layout)
+	if !ok {
+		n = sizing.Size(c.demand, node, c.hyp, c.layout).Nodes
+	}
+	if n > 0 {
+		out.Nodes = n
+		out.Status = sizing.Evaluate(c.demand, node, n, c.hyp, c.layout).Status
+	}
+	return out
 }
 
 // dense returns the dense option of a recommendation that holds fewer than MinNodesPerRack nodes

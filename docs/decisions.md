@@ -1385,3 +1385,24 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   recommandé, un gabarit inadapté 0, un type inconnu ou une région inconnue aucun brouillon ni
   note), `TestPlanSizesTheDraft` et `TestPagesAndAssets` (web).
 - **wellness** : rien à changer ; il n'envoie pas de `draft`.
+
+## T31 — README et section de documentation en anglais, miroir français
+
+- Demande de l'utilisateur (2026-12-07) : un README qui décrit correctement l'outil, une section de
+  documentation du projet liée depuis le README, l'anglais par défaut avec une bascule en français,
+  et tout le code en anglais.
+- **Code** : le code Go, le front et les tests étaient déjà en anglais ; seul le `Makefile`
+  (commentaires et descriptions des cibles) passe en anglais. `CLAUDE.md` et `docs/decisions.md`
+  restent en français : ce sont les consignes et le journal de travail du projet, pas sa
+  documentation.
+- **Documentation** : `README.md` (anglais, la page d'accueil du dépôt) et `README.fr.md` ; les pages
+  dans `docs/en/` et `docs/fr/`, mêmes noms de fichiers des deux côtés, chacune ouverte par une ligne
+  de langue (`English · Français`) qui pointe sur son homologue et sur l'index de sa langue
+  (`docs/<langue>/README.md`). Pages : `getting-started` (construire, lancer, service, commandes,
+  environnement, fichiers), `interface` (l'écran panneau par panneau), `sizing-model`, `network`,
+  `cost-comparison`, `api` (points d'entrée, requête, réponse, codes, pré-remplissage), `development`
+  (organisation, vérifications, tests, conventions, comment faire). Le README résume l'outil et
+  renvoie à chaque page ; `docs/decisions.md` reste où il est, lié depuis le README comme journal
+  des décisions en français.
+- Les pages décrivent l'outil tel qu'il est au moment du merge : une fonctionnalité nouvelle met à
+  jour la page concernée dans les deux langues, dans la même branche.

@@ -1503,3 +1503,28 @@ Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes d
 - `warn.rf_over_azs` (`rf`, `azs`) : « RF{rf} over {azs} AZs: an AZ holds two copies of some
   records, so an AZ outage loses more than one copy. Align the AZ count with the RF, or lower the
   RF. »
+
+## T33 — Aide de l'écran dans un panneau à droite
+
+- Demande de l'utilisateur (2026-12-07, suite de T31 et T32) : une aide dans l'outil, affichée dans
+  un panneau à droite, qui décrit l'écran et ses fonctionnalités.
+- **Panneau** : le composant de wellness (sa décision T67 ; interface unifiée, T8) : un bouton
+  « Help » / « Aide » dans le bandeau ouvre un panneau fixé à droite sous le bandeau. C'est un
+  `details`, qui s'ouvre et se ferme sans JavaScript ; le script garde son état d'une visite à
+  l'autre (`localStorage`, clé `sizer.help`), le ferme par son bouton ou Échap, et sur un écran
+  large (1 180 px et plus) décale la page pour qu'elle reste lisible ; en dessous, le panneau la
+  couvre. Il n'est pas imprimé. Chaque panneau de l'écran (charge, compression, hypothèses, nœuds,
+  placement, réseau, comparaison) porte un bouton « ? » qui ouvre l'aide à sa section
+  (`data-help-of` → `data-section`).
+- **Contenu** : un fragment HTML par langue, `internal/web/static/help/{en,fr}.html`, embarqué et
+  servi avec les ressources (paramètre de cache `?v=`), chargé à la première ouverture dans la
+  langue courante et rechargé au changement de langue ; sections `screen`, `workload`,
+  `compression`, `hypotheses`, `nodes`, `placement`, `network`, `compare`, `more` ; balises
+  `section`, `h3`, `p`, `ul`, `li`, `strong`, `em`, `code` seulement. Le pied du panneau mène à
+  `docs/<langue>/interface.md` sur GitHub. Les libellés du panneau suivent la bascule (`help.*`
+  dans `fr.json`).
+- **Tests** : `TestHelpDescribesEveryPanel` (mêmes sections dans le même ordre dans les deux
+  langues, une section pour chaque bouton « ? », balises permises seulement, fichiers embarqués) ;
+  la parité des traductions (T32) couvre les libellés.
+- **Documentation** : `interface.md` (aide), `development.md` (changer l'aide) dans les deux
+  langues ; `CLAUDE.md` nomme l'aide parmi les conventions.

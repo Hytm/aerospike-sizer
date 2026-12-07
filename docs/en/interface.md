@@ -10,6 +10,10 @@ The interface is in English. **EN | FR** in the header switches it to French, fi
 server's explanations included; the choice is kept by the browser, and `?lang=fr` in a link opens
 the page in French.
 
+**Help** in the header opens a panel on the right that describes the screen and each of its panels,
+in the language of the page; the **?** beside a panel's title opens it at that panel's section. It
+stays open from one visit to the next until closed (its × or Escape) and leads to this page.
+
 Under the title, a notice recalls that every figure is an estimate and says which prices apply.
 It is followed, when they apply, by:
 
@@ -142,4 +146,4 @@ values come from and `back` (a local URL) links back to it. See [The API](api.md
 ## Header
 
 The header links to Aerospike Wellness when it runs on this machine (<http://127.0.0.1:7300>),
-switches the language (**EN | FR**) and shows the version of the server.
+opens the help, switches the language (**EN | FR**) and shows the version of the server.

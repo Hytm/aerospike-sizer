@@ -53,6 +53,27 @@ header.top .seg.lang { border-color: rgba(255,255,255,.35); }
 header.top .seg.lang button { flex: 0 0 auto; background: transparent; color: #d6e2f0; border-left-color: rgba(255,255,255,.35); padding: 4px 9px; font-size: 12px; font-weight: 600; }
 header.top .seg.lang button:hover { background: rgba(255,255,255,.12); color: #fff; }
 header.top .seg.lang button.on { background: rgba(255,255,255,.24); color: #fff; }
+/* Help panel (T33, the component of Wellness T67): a details in the banner whose body is fixed on
+   the right of the screen; a "?" beside a panel's title opens it at that panel's section. */
+header.top .help-panel > summary { list-style: none; cursor: pointer; color: #d6e2f0; padding: 4px 10px; border-radius: 6px; font-size: 13px; display: flex; align-items: center; gap: 6px; user-select: none; }
+header.top .help-panel > summary::-webkit-details-marker { display: none; }
+header.top .help-panel > summary:hover, header.top .help-panel[open] > summary { background: rgba(255,255,255,.14); color: #fff; }
+.help-icon { display: inline-flex; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid currentColor; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; }
+.help-body { position: fixed; top: 52px; right: 0; bottom: 0; width: 380px; max-width: 100vw; overflow-y: auto; background: var(--panel); color: var(--ink); border-left: 1px solid var(--line); box-shadow: -4px 0 16px rgba(16, 24, 40, .12); padding: 0 20px 24px; z-index: 9; font-size: 13.5px; }
+.help-head { position: sticky; top: 0; background: var(--panel); display: flex; justify-content: space-between; align-items: center; padding: 14px 0 10px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.help-close { background: none; border: 0; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.help-close:hover { color: var(--ink); }
+.help-text h3 { font-size: 14px; margin: 16px 0 4px; }
+.help-text p, .help-text li { margin: 4px 0; }
+.help-text ul, .help-text ol { padding-left: 20px; margin: 4px 0; }
+.help-text section { scroll-margin-top: 56px; }
+.help-docs { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); }
+.help-of { display: inline-flex; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; line-height: 1; align-items: center; justify-content: center; cursor: pointer; vertical-align: 2px; }
+.help-of:hover { color: var(--accent); border-color: var(--accent); }
+@media (min-width: 1180px) {
+  body:has(.help-panel[open]) main { margin-right: 380px; }
+}
+@media print { .help-panel, .help-of { display: none !important; } }
 
 main { max-width: 1440px; margin: 0 auto; padding: 22px 20px 60px; }
 .layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 22px; align-items: start; }

@@ -1,5 +1,3 @@
-// Package service runs the server as two launchd instances that hand over to each other without
-// downtime, and provides the listener they share.
 package service
 
 import (

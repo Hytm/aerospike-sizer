@@ -1,0 +1,59 @@
+<section data-section="screen">
+<h3>Cet écran</h3>
+<p>Aerospike Sizer dimensionne un cluster à partir de la charge que vous décrivez : le formulaire à gauche, les résultats à droite. Chaque changement demande un nouveau plan au serveur ; rien n'est enregistré. <strong>Réinitialiser</strong> remet le formulaire, les hypothèses et la comparaison à leurs valeurs par défaut ; <strong>EN | FR</strong> change la langue.</p>
+<p>Chaque chiffre est une <strong>estimation</strong> qui repose sur les hypothèses affichées, toutes modifiables. Vérifiez les prix et les tarifs réseau sur le calculateur du fournisseur avant toute décision budgétaire.</p>
+</section>
+<section data-section="workload">
+<h3>Charge</h3>
+<p>Ce que le cluster doit contenir et servir : la taille moyenne d'un enregistrement tel que stocké, les enregistrements maîtres, les lectures et écritures par seconde d'aujourd'hui (la croissance s'applique par-dessus), la part des lectures qui trouvent un enregistrement (seules celles-ci lisent des blocs), le facteur de réplication (copies stockées) et le moteur de stockage : enregistrements sur disques NVMe, ou en mémoire, éventuellement persistés sur disque.</p>
+<ul>
+<li><strong>Index primaire</strong> : en RAM (64 o par copie d'enregistrement) ou sur flash (all-flash) avec le moteur disque.</li>
+<li><strong>Entrées d'index secondaires</strong> par enregistrement et leur placement ; les <strong>index de sets</strong> coûtent 16 o par copie.</li>
+<li><strong>Shadow drives</strong> : chaque disque NVMe reflété sur un volume réseau persistant au moins aussi grand, tarifé avec le nœud.</li>
+<li>Les champs du placement mixte (enregistrements en mémoire et sur disque, lectures et écritures que chaque côté sert) apparaissent quand un lien d'Aerospike Wellness les envoie ; <strong>Placer selon le moteur</strong> les retire.</li>
+</ul>
+</section>
+<section data-section="compression">
+<h3>Compression</h3>
+<p>Chaque compression économise une part des octets auxquels elle s'applique, 30 à 60 % sur des données comparables ; le curseur règle la part. La compression de stockage allège le stockage, la mémoire, les IO disque et les écritures de réplique entre nœuds. La compression des écritures de réplique (8.2+) s'applique aux écritures de réplique qui traversent les zones de disponibilité, la compression XDR aux enregistrements expédiés entre régions.</p>
+</section>
+<section data-section="hypotheses">
+<h3>Hypothèses</h3>
+<p>Les plafonds sont la part la plus haute de chaque ressource qu'un nœud peut utiliser en pointe : remplissage du stockage, remplissage de la RAM après la réserve OS, CPU et IO. Le cluster les tient après la perte que vous choisissez : rien, un nœud ou un rack. Sous <strong>Croissance, index, surcoûts, cache</strong> : la croissance appliquée aux enregistrements et au débit, les octets d'index, le surcoût des blocs d'écriture, le multiplicateur de défragmentation, les lectures qu'un cache sert, le surcoût d'enregistrement et les paramètres all-flash et des index secondaires.</p>
+<p>Le badge <strong>et si</strong> s'affiche tant que les hypothèses diffèrent des valeurs par défaut ; <strong>Hypothèses par défaut</strong> les rétablit.</p>
+</section>
+<section data-section="nodes">
+<h3>Nœuds et nœud générique</h3>
+<p>Le grand chiffre est le nombre de nœuds du <strong>nœud générique</strong> dont le gabarit est juste dessous (vCPU, RAM, NVMe brut, IOPS soutenues). Le badge nomme ce qui le détermine : stockage, RAM, CPU, IOPS, le plancher de topologie (RF+1) ou l'équilibre des racks ; l'explication détaille la demande, ce qu'un nœud offre à son plafond et la perte planifiée.</p>
+<p>Une carte par ressource donne la demande et ses parts, les nœuds nécessaires, ce qu'un nœud offre et une jauge de l'usage en pointe avec tous les nœuds en service, le plafond marqué dessus. <strong>Recommandé par fournisseur</strong> rappelle la configuration que la comparaison de coûts recommande à chaque fournisseur.</p>
+</section>
+<section data-section="placement">
+<h3>Placement</h3>
+<p>Les nœuds dessinés sur les racks, un rack par zone de disponibilité en rack-aware, ou sur les régions avec XDR, où chaque région détient une copie complète. Le paragraphe dessous est la formule de l'estimation.</p>
+</section>
+<section data-section="network">
+<h3>Réseau et réplication</h3>
+<p>Le trafic que la réplication engendre à travers les frontières de facturation, et son coût mensuel par fournisseur au tarif par Go, modifiable.</p>
+<ul>
+<li><strong>Une région · multi-AZ</strong> : les zones de disponibilité, le rack-aware (un rack ID par AZ), Active Rack (EE 7.2+, s'engage quand AZ ≤ RF), Local read, le placement des clients et les lectures inter-AZ résiduelles.</li>
+<li><strong>Multi-région · XDR</strong> : les régions et la topologie, maillage actif-actif ou hub and spoke ; le calcul est compté pour un cluster par région.</li>
+</ul>
+<p>La note explique comment le trafic est compté ; les avertissements pointent les topologies qui perdent des données en cas de panne ou les options qui ne s'engagent pas.</p>
+</section>
+<section data-section="compare">
+<h3>Comparaison de coûts</h3>
+<p>La configuration recommandée de chaque fournisseur, dans la région choisie pour lui, sur la base de prix choisie : à la demande (AWS et Azure lus en direct, référence sinon) ou engagement d'un an (prix de référence). La règle : parmi les types d'instances offerts dans la région, le prix de référence le plus bas majoré de 2 % par nœud, au nombre de nœuds qui garde chaque charge sous 85 % de la capacité utilisable.</p>
+<ul>
+<li>Chaque ligne montre le type, son gabarit et sa région, ses <strong>nœuds</strong> (modifiables : une recommandation modifiée devient une configuration à part), son adéquation et ses remarques, ses jauges d'usage, son prix avec sa source (live, référence, ou une roue pendant la recherche) et son coût mensuel : calcul, volumes shadow, réseau, par an.</li>
+<li>Badges : <strong>recommandée</strong>, <strong>alternative confortable</strong> (le type le moins cher qui tient avec autant de nœuds, sous une ligne serrée ou insuffisante), <strong>N par rack</strong> (une option plus dense, au moins 3 nœuds par rack) et <strong>coût le plus bas</strong>.</li>
+<li>La <strong>ligne d'ajout</strong> compose une configuration ; le sizer propose le plus petit nombre de nœuds du type choisi qui tient confortablement.</li>
+</ul>
+</section>
+<section data-section="more">
+<h3>Bon à savoir</h3>
+<ul>
+<li>Un lien peut préremplir chaque champ (<code>?workload.objects=4e9&amp;hypotheses.growth=0.2</code>) ; Aerospike Wellness renvoie ici avec les paramètres d'un cluster analysé, et le bandeau en haut renvoie vers lui.</li>
+<li>Une saisie hors des bornes du sizer est dimensionnée à la borne, avec un bandeau disant ce qui a été retenu.</li>
+<li>L'interface est un client d'une API JSON (<code>POST /api/plan</code>) que tout programme local peut utiliser.</li>
+</ul>
+</section>

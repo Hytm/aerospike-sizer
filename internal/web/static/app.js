@@ -46,6 +46,7 @@
   // ---- Languages ----
 
   var LANGS = { en: "en-US", fr: "fr-FR" }; // language → locale of its numbers
+  var DOCS = "https://github.com/Hytm/aerospike-sizer/blob/main/docs/"; // the documentation, one folder per language
   var lang = "en";
   var dict = { en: {}, fr: {} };      // the texts the script composes (en, fr) and the page's French (fr)
   var originals = new WeakMap();      // element → its English, kept when first translated
@@ -88,6 +89,7 @@
     });
     document.documentElement.lang = lang;
     markSeg($("lang"), lang);
+    $("helpDocs").href = DOCS + lang + "/interface.md";
   }
 
   // setLang switches the language and draws the page again in it, form and results alike.
@@ -95,6 +97,7 @@
     lang = LANGS[l] ? l : "en";
     try { localStorage.setItem("sizer.lang", lang); } catch (e) { /* private mode: not kept */ }
     applyStatic();
+    if ($("help").open) showHelp();
     if (!defaults) return;
     buildPricing();
     buildNetTable();
@@ -927,6 +930,48 @@
     return note;
   }
 
+  // ---- Help (T33) ----
+
+  // helpPanel keeps the help open or closed from one visit to the next, closes it with its button
+  // or Escape, and opens it at a panel's section from the panel's "?" button. The panel itself is a
+  // details element: it opens and closes without this.
+  function helpPanel() {
+    var panel = $("help");
+    try { panel.open = localStorage.getItem("sizer.help") === "open"; } catch (e) { /* no storage: closed */ }
+    panel.addEventListener("toggle", function () {
+      try { localStorage.setItem("sizer.help", panel.open ? "open" : "closed"); } catch (e) { /* not kept */ }
+      if (panel.open) showHelp();
+    });
+    $("helpClose").addEventListener("click", function () { panel.open = false; });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && panel.open) panel.open = false; });
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-help-of]");
+      if (!b) return;
+      panel.open = true;
+      showHelp(b.getAttribute("data-help-of"));
+    });
+    if (panel.open) showHelp();
+  }
+
+  // showHelp fills the panel with the help in the current language, fetched once per language, and
+  // scrolls to a section when one is named.
+  var helpTexts = {};
+  function showHelp(section) {
+    var l = lang, text = $("helpText");
+    var ready = helpTexts[l] ? Promise.resolve(helpTexts[l]) : fetch("/static/help/" + l + ".html?v=" + version).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.text();
+    }).then(function (html) { helpTexts[l] = html; return html; });
+    ready.then(function (html) {
+      if (text.getAttribute("data-lang") !== l) {
+        text.innerHTML = html;
+        text.setAttribute("data-lang", l);
+      }
+      var s = section && text.querySelector('[data-section="' + section + '"]');
+      if (s) s.scrollIntoView({ block: "start" });
+    }).catch(showFailure);
+  }
+
   // ---- Start ----
 
   function getJSON(url) { return fetch(url).then(function (r) { return r.json(); }); }
@@ -938,6 +983,7 @@
     dict.fr = loaded[2];
     lang = chosenLang();
     applyStatic();
+    helpPanel();
     defaults = d.request;
     delete defaults.rows;
     providers = d.providers;

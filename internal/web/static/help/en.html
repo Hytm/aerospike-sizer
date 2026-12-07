@@ -1,0 +1,59 @@
+<section data-section="screen">
+<h3>This screen</h3>
+<p>Aerospike Sizer sizes a cluster from the workload you describe: the form on the left, the results on the right. Every change asks the server for a new plan; nothing is saved. <strong>Reset</strong> puts the form, the hypotheses and the comparison back to their defaults; <strong>EN | FR</strong> switches the language.</p>
+<p>Every figure is an <strong>estimate</strong> resting on the hypotheses shown, all of them editable. Verify prices and network rates against the provider's calculator before any budget decision.</p>
+</section>
+<section data-section="workload">
+<h3>Workload</h3>
+<p>What the cluster must hold and serve: the average record size as stored, the master records, the reads and writes per second today (growth is applied on top), the share of the reads that find a record (only these read record blocks), the replication factor (copies stored) and the storage engine: records on NVMe drives, or in memory, possibly persisted on a device.</p>
+<ul>
+<li><strong>Primary index</strong>: in RAM (64 B per record copy) or on flash (all-flash) with the device engine.</li>
+<li><strong>Secondary index entries</strong> per record and their placement; <strong>set indexes</strong> cost 16 B per copy.</li>
+<li><strong>Shadow drives</strong>: each NVMe drive mirrored to a persistent network volume of at least its size, priced with the node.</li>
+<li>The mixed placement fields (records in memory and on device, the reads and writes each side serves) appear when a link from Aerospike Wellness sends them; <strong>Place by the engine</strong> removes them.</li>
+</ul>
+</section>
+<section data-section="compression">
+<h3>Compression</h3>
+<p>Each compression saves a share of the bytes it applies to, 30 to 60 % on comparable data; the slider sets the share. Storage compression lightens storage, memory, device IO and the replica writes between nodes. Replica-write compression (8.2+) applies to the replica writes that cross availability zones, XDR compression to the records shipped between regions.</p>
+</section>
+<section data-section="hypotheses">
+<h3>Hypotheses</h3>
+<p>The ceilings are the highest share of each resource a node may use at peak: storage fill, RAM fill after the OS reserve, CPU and IO. The cluster keeps them after the loss you choose: nothing, one node or one rack. Under <strong>Growth, index, overheads, cache</strong>: the growth applied to the records and the throughput, the index bytes, the write-block overhead, the defrag multiplier, the reads a cache serves, the record overhead and the all-flash and secondary index parameters.</p>
+<p>The <strong>what-if</strong> badge shows while the hypotheses differ from the defaults; <strong>Default hypotheses</strong> restores them.</p>
+</section>
+<section data-section="nodes">
+<h3>Nodes and generic node</h3>
+<p>The large figure is the number of nodes of the <strong>generic node</strong> whose shape sits under it (vCPU, RAM, raw NVMe, sustained IOPS). The badge names what drives it: storage, RAM, CPU, IOPS, the topology floor (RF+1) or the rack balance; the explanation details the demand, what a node offers at its ceiling and the loss planned for.</p>
+<p>One card per resource gives the demand and its parts, the nodes it needs, what a node offers and a gauge of the usage at peak with every node up, the ceiling marked on it. <strong>Recommended per provider</strong> recalls the configuration the cost comparison recommends to each provider.</p>
+</section>
+<section data-section="placement">
+<h3>Placement</h3>
+<p>The nodes drawn over the racks, one rack per availability zone when rack-aware, or over the regions with XDR, where every region holds a full copy. The paragraph under it is the formula of the estimate.</p>
+</section>
+<section data-section="network">
+<h3>Network &amp; replication</h3>
+<p>The traffic replication generates across billing boundaries, and its monthly cost per provider at the editable rate per GB.</p>
+<ul>
+<li><strong>Single region · multi-AZ</strong>: the availability zones, rack-awareness (one rack ID per AZ), Active Rack (EE 7.2+, engages when AZs ≤ RF), Local read, the client placement and the residual cross-AZ reads.</li>
+<li><strong>Multi-region · XDR</strong>: the regions and the topology, active-active mesh or hub and spoke; the compute is counted for one cluster per region.</li>
+</ul>
+<p>The note explains how the traffic is counted; warnings point at topologies that lose data on an outage or options that do not engage.</p>
+</section>
+<section data-section="compare">
+<h3>Cost comparison</h3>
+<p>The recommended configuration of each provider, in the region chosen for it, on the pricing basis chosen: on demand (AWS and Azure read live, reference otherwise) or a 1-year commitment (reference prices). The rule: among the instance types offered in the region, the lowest reference price plus 2 % per node, at the node count that keeps every load under 85 % of the usable capacity.</p>
+<ul>
+<li>Each row shows the type, its shape and region, its <strong>Nodes</strong> (editable: an edited recommendation becomes a configuration of its own), its fit and remarks, its usage gauges, its price with its source (live, reference, or a spinner while it is looked up) and its monthly cost: compute, shadow volumes, network, per year.</li>
+<li>Badges: <strong>recommended</strong>, <strong>comfortable alternative</strong> (the cheapest type that fits with as many nodes, under a tight or short row), <strong>N per rack</strong> (a denser option with at least 3 nodes per rack) and <strong>lowest cost</strong>.</li>
+<li>The <strong>add row</strong> composes a configuration; the sizer proposes the fewest nodes of the chosen type that fit comfortably.</li>
+</ul>
+</section>
+<section data-section="more">
+<h3>Good to know</h3>
+<ul>
+<li>A link can prefill every field (<code>?workload.objects=4e9&amp;hypotheses.growth=0.2</code>); Aerospike Wellness links here with the parameters of a cluster it analysed, and the notice at the top links back.</li>
+<li>An input outside the bounds of the sizer is sized at the bound, with a notice saying what was used.</li>
+<li>The interface is a client of a JSON API (<code>POST /api/plan</code>) that any local program can use.</li>
+</ul>
+</section>

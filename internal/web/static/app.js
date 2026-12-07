@@ -37,7 +37,13 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function getPath(o, path) { return path.split(".").reduce(function (v, k) { return v == null ? v : v[k]; }, o); }
+  // getPath reads a field by its path, through the fields the objects hold themselves: a path a URL
+  // names never reaches what they inherit (constructor, __proto__).
+  function getPath(o, path) {
+    return path.split(".").reduce(function (v, k) {
+      return v != null && Object.prototype.hasOwnProperty.call(v, k) ? v[k] : undefined;
+    }, o);
+  }
   function setPath(o, path, value) {
     var keys = path.split("."), leaf = keys.pop();
     keys.reduce(function (v, k) { return v[k]; }, o)[leaf] = value;
@@ -409,7 +415,7 @@
   function post(url, body) {
     return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
       .then(function (r) {
-        if (!r.ok) return r.text().then(function (t) { throw new Error(t || "HTTP " + r.status); });
+        if (!r.ok) return r.text().then(function (text) { throw new Error(text || "HTTP " + r.status); });
         return r.status === 204 ? null : r.json();
       });
   }
@@ -974,7 +980,12 @@
 
   // ---- Start ----
 
-  function getJSON(url) { return fetch(url).then(function (r) { return r.json(); }); }
+  function getJSON(url) {
+    return fetch(url).then(function (r) {
+      if (!r.ok) throw new Error("HTTP " + r.status + " (" + url.split("?")[0] + ")");
+      return r.json();
+    });
+  }
 
   var version = (document.querySelector('script[src*="app.js"]').src.split("?v=")[1] || "");
   Promise.all([getJSON("/api/defaults"), getJSON("/static/i18n/en.json?v=" + version), getJSON("/static/i18n/fr.json?v=" + version)]).then(function (loaded) {

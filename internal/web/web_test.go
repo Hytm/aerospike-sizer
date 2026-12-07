@@ -95,11 +95,11 @@ func TestPagesAndAssets(t *testing.T) {
 		at(`data-path="node.vcpu"`) < at(`id="kpis"`) && at(`id="network"`) < at(`id="compare"`) && at(`id="compare"`) < at(`class="addrow"`)) {
 		t.Errorf("home: the generic node, the picks and the comparison are out of place")
 	}
-	if strings.Count(body, `<label class="f"`) != strings.Count(body, `<span class="t">`) {
+	if strings.Count(body, `<label class="f"`) != strings.Count(body, `<span class="t"`) {
 		t.Errorf("home: a field label does not wrap its text in a span, which sets its control at the bottom of its row")
 	}
 	// The comparison chooses its pricing basis; the regions of the recommendations come from the catalog.
-	if want := `data-path="pricing.basis"><button type="button" data-v="on_demand">On demand</button><button type="button" data-v="commitment_1y">1-year commitment</button></div>`; !strings.Contains(body, want) || !strings.Contains(body, `id="pricing"`) {
+	if want := `data-path="pricing.basis"><button type="button" data-v="on_demand" data-i18n="compare.basis.on_demand">On demand</button><button type="button" data-v="commitment_1y" data-i18n="compare.basis.commitment_1y">1-year commitment</button></div>`; !strings.Contains(body, want) || !strings.Contains(body, `id="pricing"`) {
 		t.Errorf("home: no pricing basis %s", want)
 	}
 	// Each compression has its toggle and a slider of the share it saves, 30 to 60 % (T28): the

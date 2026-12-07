@@ -1,4 +1,4 @@
-# `make` seul liste les cibles. `make ci` : les vérifications locales avant chaque merge (pas de CI GitHub).
+# `make` alone lists the targets. `make ci` runs the local checks before every merge (no GitHub CI).
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
@@ -8,11 +8,11 @@ BIN := bin/sizer
 DEV_ADDR ?= 127.0.0.1:7311
 
 .PHONY: help
-help: ## Liste les cibles
+help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 .PHONY: fmt
-fmt: ## Formate le code Go
+fmt: ## Format the Go code
 	gofmt -w cmd internal
 
 .PHONY: lint
@@ -22,24 +22,24 @@ lint: ## gofmt, go vet, staticcheck
 	go tool staticcheck ./...
 
 .PHONY: test
-test: ## Tests Go (avec -race)
+test: ## Go tests (with -race)
 	go test -race ./...
 
 .PHONY: build
-build: ## Construit bin/sizer
+build: ## Build bin/sizer
 	go build -trimpath -ldflags '$(LDFLAGS)' -o $(BIN) ./cmd/sizer
 
 .PHONY: ci
-ci: lint test build ## CI locale : lint, tests, build
+ci: lint test build ## Local CI: lint, tests, build
 
 .PHONY: run
-run: build ## Serveur au premier plan sur DEV_ADDR (n'affecte pas le service)
+run: build ## Foreground server on DEV_ADDR (leaves the service alone)
 	SIZER_ADDR=$(DEV_ADDR) ./$(BIN) serve
 
 .PHONY: deploy
-deploy: build ## Relève le service launchd sans coupure (deux exemplaires)
+deploy: build ## Hand the launchd service over to this build without downtime (two instances)
 	./$(BIN) deploy
 
 .PHONY: status
-status: build ## État du service launchd
+status: build ## State of the launchd service
 	./$(BIN) status

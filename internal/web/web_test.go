@@ -118,12 +118,14 @@ func TestPagesAndAssets(t *testing.T) {
 	if strings.Count(body, `data-path="hypotheses.compression"`) != 1 || strings.Count(body, `data-path="network.compression_gain"`) != 1 {
 		t.Errorf("the page edits a compression twice")
 	}
-	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
+	// The placement of the records of a mixed cluster has its four shares, in percent, and the button
+	// that hands it back to the engine (T25 to T27).
 	for _, want := range []string{`data-path="workload.memory_share" data-scale="100" min="0" max="100"`, `data-path="workload.device_share" data-scale="100" min="0" max="100"`, `data-path="workload.writes_to_device" data-scale="100" min="0" max="100"`, `data-path="workload.reads_from_device" data-scale="100" min="0" max="100"`, `id="unmix"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %s", want)
 		}
 	}
+	// Shadow drives are a checkbox of the workload, shown when records reach a drive (T23).
 	if want := `<label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow">`; !strings.Contains(body, want) {
 		t.Errorf("home: no %s input", want)
 	}

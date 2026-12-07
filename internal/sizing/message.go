@@ -60,10 +60,18 @@ var argKinds = map[string]Kind{
 	"per_rack":             KindCount,
 	"min_per_rack":         KindCount,
 	"best_per_rack":        KindCount,
+	"cross_racks":          KindCount,
+	"extra":                KindCount,
+	"regions":              KindCount,
+	"one_in":               KindCount,
 	"growth":               KindShare,
 	"fill":                 KindShare,
 	"load":                 KindShare,
 	"os_reserve_pct":       KindShare,
+	"share":                KindShare,
+	"hit":                  KindShare,
+	"stored":               KindShare,
+	"gain":                 KindShare,
 	"found":                KindShareTenth,
 	"os_reserve_gib":       KindGiB,
 	"provider":             KindName,
@@ -83,8 +91,9 @@ type codeSpec struct {
 	english func(a Args, parts string) string
 }
 
-// codes is the closed list of the codes of the API (T22): every explanation, fit check and note,
-// and every item they list. A new text needs a new code here, in T22 and in aerospike-wellness.
+// codes is the closed list of the codes of the API: every explanation, fit check and note, and
+// every item they list (T22: a new one goes here, in T22 and in aerospike-wellness), and every
+// sentence of the network note and every network warning (T32: the sizer's own, listed there).
 var codes = map[string]codeSpec{
 	// The explanation of the generic sizing.
 	"explain.unusable": {[]string{"resource"}, false, func(a Args, _ string) string {
@@ -213,6 +222,73 @@ var codes = map[string]codeSpec{
 	"note.not_offered": {[]string{"provider", "instance", "region", "region_label"}, false, func(a Args, _ string) string {
 		return fmt.Sprintf("%s: instance type %q is not offered in %s, ignored.", a.str("provider"), a.str("instance"), a.str("region_label"))
 	}},
+
+	// The sentences of the network note (T32): what the traffic estimate counts.
+	"net.single_az": {nil, false, func(Args, string) string {
+		return "Single-AZ deployment: replicas are spread across nodes only, not zones, so replication stays on the intra-zone network. Network cost is $0, but there is no zone-level fault tolerance."
+	}},
+	"net.no_rack": {[]string{"share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("No rack-awareness: placement ignores AZ boundaries, so the client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes land in another AZ with probability (AZs−1)/AZs = %s, whatever the client placement.", units.Pct(a.num("share")))
+	}},
+	"net.rack_aware": {[]string{"cross_racks"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Rack-aware: each write ships one replica to each of the %d other rack(s).", a.int("cross_racks"))
+	}},
+	"net.extra_copies": {[]string{"extra", "share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Copies beyond one per rack (%d) go to random nodes, in another AZ %s of the time.", a.int("extra"), units.Pct(a.num("share")))
+	}},
+	"net.master_local": {nil, false, func(Args, string) string {
+		return "Active Rack pins every master on the clients' AZ, so the client→master hop stays local."
+	}},
+	"net.master_active_rack": {[]string{"share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Active Rack pins every master on one rack, which clients in other AZs reach across AZs (%s of writes).", units.Pct(a.num("share")))
+	}},
+	"net.master_hashed": {[]string{"share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("The master is hash-placed, so the client→master hop crosses AZs for %s of writes.", units.Pct(a.num("share")))
+	}},
+	"net.reads_residual": {[]string{"share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Reads land on the local master; only the residual rate (%s, fallback and rebalancing) crosses AZs.", units.Pct(a.num("share")))
+	}},
+	"net.reads_local": {[]string{"hit", "share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Local read: a client reads the replica of its own rack when one exists, which is min(1, RF/AZs) = %s of the time, so %s of reads cross AZs.", units.Pct(a.num("hit")), units.Pct(a.num("share")))
+	}},
+	"net.reads_master": {[]string{"share"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Local read is off: reads go to the master, %s of them in another AZ.", units.Pct(a.num("share")))
+	}},
+	"net.replica_stored": {[]string{"stored"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form.", units.Pct(a.num("stored")))
+	}},
+	"net.replica_stored_kept": {[]string{"stored"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form, which replica-write compression leaves as it is.", units.Pct(a.num("stored")))
+	}},
+	"net.replica_compression": {[]string{"gain"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Replica-write compression (Aerospike 8.2+) saves %s of the bytes of each replica write; the client→master hop is not compressed.", units.Pct(a.num("gain")))
+	}},
+	"net.xdr_mesh": {nil, false, func(Args, string) string {
+		return "XDR volume = writes/s × size × (regions − 1): active-active mesh, every region ships its writes to every other region."
+	}},
+	"net.xdr_hub": {nil, false, func(Args, string) string {
+		return "XDR volume = writes/s × size × (regions − 1): hub and spoke, the hub ships every write to each spoke and forwards a spoke's writes to the other spokes."
+	}},
+	"net.xdr_compression": {[]string{"gain"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("XDR compression saves %s of that volume.", units.Pct(a.num("gain")))
+	}},
+	"net.xdr_clusters": {[]string{"regions"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Compute is counted for one cluster in each of the %d regions, each sized for the reads/s and writes/s entered (every region receives every write; enter the reads one region serves if they differ); cross-AZ replication inside each region is not included.", a.int("regions"))
+	}},
+
+	// The network warnings (T32): topologies that lose data on an outage, options that do not engage.
+	"warn.single_az": {nil, false, func(Args, string) string {
+		return "Single-AZ topology: replicas protect against a node failure but not against an availability-zone outage."
+	}},
+	"warn.no_rack": {[]string{"azs", "one_in"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("No rack-awareness over %d AZs: hash placement puts every copy of about one record in %s in the same AZ, which an AZ outage loses. Set one rack-id per AZ.", a.int("azs"), units.Count(a.num("one_in")))
+	}},
+	"warn.active_rack_off": {[]string{"azs", "rf"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("Active Rack only engages when every rack holds a full copy (AZ count ≤ RF, Aerospike EE 7.2+): with %d AZs and RF%d the traffic is computed without it. Raise the RF to %d or use fewer AZs.", a.int("azs"), a.int("rf"), a.int("azs"))
+	}},
+	"warn.rf_over_azs": {[]string{"rf", "azs"}, false, func(a Args, _ string) string {
+		return fmt.Sprintf("RF%d over %d AZs: an AZ holds two copies of some records, so an AZ outage loses more than one copy. Align the AZ count with the RF, or lower the RF.", a.int("rf"), a.int("azs"))
+	}},
 }
 
 // message builds a message of the closed list and words it in English. Whole numbers and
@@ -231,7 +307,8 @@ func message(c string, args Args, parts ...Message) Message {
 	return m
 }
 
-// Note builds a note of the plan, a note.* code of the closed list.
+// Note builds a message that lists no items from a code of the closed list and its arguments: a
+// note of the plan, a sentence of the network note, a network warning.
 func Note(code string, args Args) Message { return message(code, args) }
 
 // Texts returns the English of the messages.

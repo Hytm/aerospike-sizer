@@ -131,26 +131,52 @@ func TestMessagesAreTheExplanation(t *testing.T) {
 }
 
 // Every code is recorded in decision T22, with its arguments: the list wellness words.
-func TestEveryCodeIsRecordedInT22(t *testing.T) {
+// recordedIn returns the entries of the list of codes of a decision: each code with the rest of
+// its line.
+func recordedIn(t *testing.T, doc, decision string) map[string]string {
+	t.Helper()
+	_, section, ok := strings.Cut(doc, "\n## "+decision+" ")
+	if !ok {
+		t.Fatalf("no decision %s", decision)
+	}
+	section, _, _ = strings.Cut(section, "\n## T")
+	entries := map[string]string{}
+	for _, entry := range strings.Split(section, "\n- `")[1:] {
+		c, rest, _ := strings.Cut(entry, "`")
+		entries[c] = rest
+	}
+	return entries
+}
+
+// Every code is recorded with its arguments: those of the explanations, checks and notes in T22,
+// the list shared with aerospike-wellness; those of the network note and warnings in T32, the
+// sizer's own.
+func TestEveryCodeIsRecordedInT22OrT32(t *testing.T) {
 	b, err := os.ReadFile("../../docs/decisions.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, t22, ok := strings.Cut(string(b), "\n## T22 ")
-	if !ok {
-		t.Fatal("no decision T22")
-	}
-	t22, _, _ = strings.Cut(t22, "\n## T")
 	entries := map[string]string{}
-	for _, entry := range strings.Split(t22, "\n- `")[1:] {
-		c, rest, _ := strings.Cut(entry, "`")
-		entries[c] = rest
+	for decision, prefixes := range map[string][]string{"T22": {"explain.", "part.", "ceiling.", "loss.", "check.", "note."}, "T32": {"net.", "warn."}} {
+		for c, rest := range recordedIn(t, string(b), decision) {
+			if !strings.Contains(c, ".") {
+				continue
+			}
+			var ok bool
+			for _, p := range prefixes {
+				ok = ok || strings.HasPrefix(c, p)
+			}
+			if !ok {
+				t.Errorf("%s records %s, which belongs to another list", decision, c)
+			}
+			entries[c] = rest
+		}
 	}
 	recorded := regexp.MustCompile("`([a-z_]+)`")
 	for c, spec := range codes {
 		entry, ok := entries[c]
 		if !ok {
-			t.Errorf("%s is not recorded in T22", c)
+			t.Errorf("%s is not recorded in T22 or T32", c)
 			continue
 		}
 		var args []string
@@ -163,8 +189,8 @@ func TestEveryCodeIsRecordedInT22(t *testing.T) {
 		}
 	}
 	for c := range entries {
-		if _, ok := codes[c]; !ok && strings.Contains(c, ".") {
-			t.Errorf("T22 records %s, which is no code", c)
+		if _, ok := codes[c]; !ok {
+			t.Errorf("T22 or T32 records %s, which is no code", c)
 		}
 	}
 }

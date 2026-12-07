@@ -29,80 +29,79 @@ locale (`make ci`), et on n'en ajoute pas.
   Un prix indique sa source (live, référence).
 - **Interface unifiée avec aerospike-wellness** (décision T8) : reprendre ses jetons et composants
   (`internal/web/static/app.css`) plutôt qu'en inventer.
-- **Dimensionnement partagé entre aerospike-sizer et aerospike-wellness** : pour un même gabarit et les
-  mêmes hypothèses, les deux outils donnent le même nombre de nœuds (sizer T11 ; wellness T31).
-  Conventions communes :
-  - hypothèses par défaut : croissance 30 %, stockage 50 % sans surcoût d'écriture, RAM 70 % après une
-    réserve OS de max(5 Gio, 10 % de la RAM), CPU 60 % de 15 000 transactions/s par vCPU, IO 100 % des
-    IOPS de planification, défragmentation 1,3, aucun cache de lecture, perte d'un nœud (sizer T5, T9,
-    T15, T18 ; wellness T6, T22, T30, T31, T43) ;
-  - hypothèses bornées de même : plafonds de 5 à 100 %, cache d'au plus 100 %, croissance de 0 à
-    +10 000 %, surcoût d'écriture de 0 à 10, défragmentation de 1 à 100, 100 à 10 000 000 transactions
-    par vCPU, réserve OS d'au plus 1 000 000 Gio et 90 % de la RAM (sizer T14, T18 ; wellness T31) ;
-  - croissance appliquée aux enregistrements et au débit, au même taux (sizer T11 ; wellness T31) ;
-  - plancher de RF + 1 nœuds ; RF = copies stockées, de 1 à 8 : 0 lu 1, au-delà de 8 le sizer en
-    planifie 8 et wellness le note (sizer T11, T17, T18 ; wellness T31) ;
-  - perte à survivre : aucune, un nœud (défaut) ou un rack (nœuds − ⌈nœuds ÷ racks⌉, jamais moins de
-    nœuds que pour un nœud ; sans racks, celle d'un nœud) ; racks = AZ rack-aware, 12 au plus ; nœuds
-    arrondis à un multiple des racks (sizer T5, T9, T11, T14 ; wellness T6, T31) ;
-  - gabarit inadapté quand une ressource demande plus de 10 000 nœuds en service (sizer T18 ;
-    wellness T44) ;
-  - débit : une sous-transaction batch compte comme une transaction (sizer T18 ; wellness T44) ;
-  - IO disque en blocs de 4 Kio : lecture de ⌈taille stockée ÷ 4 Kio⌉ blocs sur les seules lectures qui
-    trouvent un enregistrement, hors cache, aucun bloc sans enregistrement maître ayant des octets sur
-    le disque (moteur device, objets > 0, taille stockée > 0), toutes les lectures comptant pour le CPU
-    et le réseau ; écriture des octets de chaque copie × défragmentation (sizer T12, T17, T18 ; wellness
-    T31, T34, T46) ;
-  - cache de lecture nul par défaut, prérempli avec le `cache_read_pct` mesuré, au dixième (sizer T15,
-    T16 ; wellness T43) ;
-  - enregistrements en mémoire (7.0+) au plafond de stockage, index au plafond RAM (sizer T15 ;
-    wellness T43) ;
-  - cluster mixte (namespaces en mémoire et sur disque) : octets des enregistrements placés par parts,
-    part en mémoire et part sur disque envoyées par wellness (`memory_share`, `device_share`), tirées du
-    moteur quand elles manquent ; lectures et écritures comptées là où chaque namespace les sert, parts
-    envoyées par wellness (`reads_from_device`, `writes_to_device`) : aucun bloc lu pour un namespace
-    servi par la mémoire, aucun écrit pour un namespace en mémoire seule ; sans elles, le moteur décide
-    des lectures et toute écriture atteint le disque (sizer T25 à T27 ; wellness T59 à T61) ;
-  - index primaire : octets par copie effectifs (tous ses octets ÷ objets maîtres × RF, sans plancher de
-    64 B), chaque index placé d'un bloc là où sont la plupart de ses octets, jamais sur flash avec le
-    moteur mémoire, pmem planifié en mémoire (sizer T18 ; wellness T46) ;
-  - index primaire sur flash planifié selon le guide : blocs de sprigs de 4 Kio remplis à 50 %, sprigs par
-    partition en puissance de deux de 256 à 2²⁸ tirés des enregistrements maîtres à l'horizon au plus
-    grand nombre de copies, 10 B de RAM par sprig, IO de l'index (sizer T9, T20 ; wellness T48) ;
-  - IOPS de planification : la moitié des IOPS d'écriture aléatoire publiées (règle T13 du sizer) ;
-    60 000 par disque pour les Azure Lsv3 et Lasv3 (sizer T13, T15, T16, T19 ; wellness T43, T44, T47) ;
-  - un même catalogue dans les deux outils : mêmes types et mêmes chiffres (gabarit, IOPS de
-    planification, prix de référence lus en US East), tenus égaux par un test de parité de chaque côté
-    (sizer T19 ; wellness T47) ;
-  - usage affiché : part de la capacité brute, RAM hors réserve OS, tous les nœuds en service (sizer T5 ;
-    wellness T22) ;
-  - arrondi par excès des ratios à 10⁻¹² près (sizer T18 ; wellness T46) ;
-  - bornes jamais silencieuses : toute valeur que le sizer ramène dans ses bornes revient dans `clamps`,
-    que wellness dit dans son panneau (sizer T18 ; wellness T46) ;
-  - choix de la machine, une seule règle : par fournisseur, parmi les types offerts dans la région, la
-    configuration confortable (chaque charge à 85 % au plus de son plafond, sinon celle qui tient) de plus
-    petit score prix de référence × nœuds × (1 + nœuds ÷ 50), à égalité le moins de nœuds puis le nom ;
-    wellness classe au prix d'un engagement d'un an en US East et le transmet au sizer (`pricing`) ; le
-    sizer seul ouvre au prix à la demande (sizer T5, T21 ; wellness T23, T49) ;
-  - shadow drives (option, désactivée par défaut) : un volume réseau persistant par disque local, en Gio
-    entiers, au moins aussi grand que le disque (⌈Go × 10⁹ ÷ 2³⁰ − 0,01⌉), au prix de référence US East
-    par Gio-mois d'un volume SSD équilibré (AWS EBS gp3 0,08, Google Hyperdisk Balanced 0,09, Azure
-    Premium SSD v2 0,0803, relus le 2026-11-24), la capacité seule ; le taux horaire du score et de
-    l'alternative devient taux de la base + Gio × prix ÷ 730 ; le coût gagne les volumes ; aucun nombre
-    de nœuds ne change ; sans device (mémoire non persistée), l'option s'éteint avec une note ; wellness
-    la préremplit quand la configuration du cluster a des shadow devices (sizer T23 ; wellness T54) ;
-  - nœuds par rack : au moins 2 recommandés, 3 de préférence ; la recommandation reste le meilleur
-    score, fût-elle à un nœud par rack ; toute configuration dont le rack le moins garni (nœuds ÷
-    racks arrondi par défaut, sur plus d'un rack) compte moins de 2 nœuds porte la remarque
-    `check.sparse_racks` sans changer de statut ; une recommandation à moins de 2 par rack reçoit une
-    option dense (`dense`), la même règle avec un plancher de 3 nœuds par rack, que wellness affiche
-    (sizer T24 ; wellness T58) ;
-  - textes du sizer : chaque explication, contrôle et note de l'API porte un code et ses valeurs, que
-    wellness rédige en français et en anglais (repli sur l'anglais du sizer pour un code inconnu) ; un
-    code ne change jamais de sens (sizer T22 ; wellness T50) ;
-  - Un changement de convention se fait dans les deux outils (`~/work/aerospike-sizer` et
-    `~/work/aerospike-wellness`) et se consigne dans les deux `docs/decisions.md` ; cette liste est la
-    même dans les deux `CLAUDE.md`.
+- **Sizing shared between aerospike-sizer and aerospike-wellness**: for the same instance type and the
+  same assumptions, both tools give the same node count (sizer T11; wellness T31).
+  Common conventions:
+  - default assumptions: growth 30%, storage 50% with no write overhead, RAM 70% after an OS
+    reserve of max(5 GiB, 10% of the RAM), CPU 60% of 15,000 transactions/s per vCPU, IO 100% of the
+    planning IOPS, defragmentation 1.3, no read cache, loss of one node (sizer T5, T9, T15, T18;
+    wellness T6, T22, T30, T31, T43);
+  - assumptions bounded the same way: ceilings from 5 to 100%, cache of at most 100%, growth from 0 to
+    +10,000%, write overhead from 0 to 10, defragmentation from 1 to 100, 100 to 10,000,000
+    transactions per vCPU, OS reserve of at most 1,000,000 GiB and 90% of the RAM (sizer T14, T18;
+    wellness T31);
+  - growth applied to the records and to the throughput, at the same rate (sizer T11; wellness T31);
+  - floor of RF + 1 nodes; RF = stored copies, from 1 to 8: 0 read as 1, above 8 the sizer plans 8
+    and wellness notes it (sizer T11, T17, T18; wellness T31);
+  - loss to survive: none, one node (default) or one rack (nodes − ⌈nodes ÷ racks⌉, never fewer
+    nodes than for one node; without racks, that of one node); racks = rack-aware AZs, 12 at most;
+    nodes rounded to a multiple of the racks (sizer T5, T9, T11, T14; wellness T6, T31);
+  - instance type unfit when a resource needs more than 10,000 nodes in service (sizer T18;
+    wellness T44);
+  - throughput: a batch sub-transaction counts as one transaction (sizer T18; wellness T44);
+  - disk IO in 4 KiB blocks: a read of ⌈stored size ÷ 4 KiB⌉ blocks on the reads that find a record
+    only, outside the cache, no block without a master record having bytes on the drive (device
+    engine, objects > 0, stored size > 0), every read counting for the CPU and the network; a write
+    of the bytes of each copy × defragmentation (sizer T12, T17, T18; wellness T31, T34, T46);
+  - read cache zero by default, prefilled with the measured `cache_read_pct`, to the tenth (sizer T15,
+    T16; wellness T43);
+  - records in memory (7.0+) at the storage ceiling, index at the RAM ceiling (sizer T15;
+    wellness T43);
+  - mixed cluster (namespaces in memory and on drives): bytes of the records placed by shares, the
+    memory share and the drive share sent by wellness (`memory_share`, `device_share`), drawn from the
+    engine when missing; reads and writes counted where each namespace serves them, shares sent by
+    wellness (`reads_from_device`, `writes_to_device`): no block read for a namespace served from
+    memory, none written for an in-memory-only namespace; without them, the engine decides the reads
+    and every write reaches the drive (sizer T25 to T27; wellness T59 to T61);
+  - primary index: effective bytes per copy (all its bytes ÷ master objects × RF, without a 64 B
+    floor), each index placed as one block where most of its bytes are, never on flash with the
+    memory engine, pmem planned in memory (sizer T18; wellness T46);
+  - primary index on flash planned as the guide does: sprig blocks of 4 KiB filled to 50%, sprigs per
+    partition as a power of two from 256 to 2²⁸ drawn from the master records at the horizon at the
+    largest number of copies, 10 B of RAM per sprig, IO of the index (sizer T9, T20; wellness T48);
+  - planning IOPS: half the published random-write IOPS (sizer rule T13); 60,000 per drive for Azure
+    Lsv3 and Lasv3 (sizer T13, T15, T16, T19; wellness T43, T44, T47);
+  - one catalog in both tools: same types and same figures (instance type, planning IOPS, reference
+    prices read in US East), kept equal by a parity test on each side (sizer T19; wellness T47);
+  - usage shown: share of the raw capacity, RAM net of the OS reserve, all the nodes in service
+    (sizer T5; wellness T22);
+  - ratios rounded up within 10⁻¹² (sizer T18; wellness T46);
+  - bounds never silent: every value the sizer brings back within its bounds comes back in `clamps`,
+    which wellness tells in its panel (sizer T18; wellness T46);
+  - choice of the machine, a single rule: per provider, among the types offered in the region, the
+    comfortable configuration (each load at most 85% of its ceiling, else the one that holds) with the
+    smallest score reference price × nodes × (1 + nodes ÷ 50), on a tie the fewest nodes then the
+    name; wellness ranks at the 1-year commitment price in US East and sends it to the sizer
+    (`pricing`); only the sizer opens to the on-demand price (sizer T5, T21; wellness T23, T49);
+  - shadow drives (option, off by default): one persistent network volume per local drive, in whole
+    GiB, at least as large as the drive (⌈GB × 10⁹ ÷ 2³⁰ − 0.01⌉), at the US East reference price per
+    GiB-month of a balanced SSD volume (AWS EBS gp3 0.08, Google Hyperdisk Balanced 0.09, Azure
+    Premium SSD v2 0.0803, read again on 2026-11-24), capacity only; the hourly rate of the score and
+    of the alternative becomes base rate + GiB × price ÷ 730; the cost gains the volumes; no node
+    count changes; without a device (unpersisted memory), the option turns off with a note; wellness
+    prefills it when the cluster configuration has shadow devices (sizer T23; wellness T54);
+  - nodes per rack: at least 2 recommended, 3 preferably; the recommendation remains the best score,
+    even at one node per rack; every configuration whose least-filled rack (nodes ÷ racks rounded
+    down, on more than one rack) counts fewer than 2 nodes carries the remark `check.sparse_racks`
+    without changing status; a recommendation with fewer than 2 per rack receives a dense option
+    (`dense`), the same rule with a floor of 3 nodes per rack, which wellness shows (sizer T24;
+    wellness T58);
+  - sizer texts: every explanation, check and note of the API carries a code and its values, which
+    wellness words in French and in English (fallback to the sizer's English for an unknown code); a
+    code never changes meaning (sizer T22; wellness T50);
+  - A change of convention is made in both tools (`~/work/aerospike-sizer` and
+    `~/work/aerospike-wellness`) and recorded in both `docs/decisions.md`; this list is the
+    same in both `CLAUDE.md`.
 
 ## Commandes
 

@@ -1528,3 +1528,11 @@ Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes d
   la parité des traductions (T32) couvre les libellés.
 - **Documentation** : `interface.md` (aide), `development.md` (changer l'aide) dans les deux
   langues ; `CLAUDE.md` nomme l'aide parmi les conventions.
+
+## T34 — Liste des conventions partagées en anglais (2026-12-07)
+
+- Suite de la décision T68 de wellness (2026-12-07) : la documentation et les consignes de wellness
+  passent en anglais, dont la liste des conventions de dimensionnement commune aux deux `CLAUDE.md`.
+- La liste du `CLAUDE.md` du sizer reprend mot pour mot la version anglaise de celui de wellness, pour
+  rester la même dans les deux ; aucune convention ne change, seule la langue. Le reste du
+  `CLAUDE.md` du sizer est inchangé.

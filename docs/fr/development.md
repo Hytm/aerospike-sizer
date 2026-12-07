@@ -15,7 +15,7 @@
 | `internal/units` | Unités des textes : octets décimaux pour le stockage, binaires pour la mémoire |
 | `internal/service` | Les deux exemplaires launchd, la relève et l'écoute partagée |
 | `internal/config` | Les variables d'environnement |
-| `internal/web` | Le serveur HTTP, `index.html` et les ressources embarquées (`static/app.js`, `static/app.css`, les dictionnaires `static/i18n/en.json` et `fr.json`) |
+| `internal/web` | Le serveur HTTP, `index.html` et les ressources embarquées (`static/app.js`, `static/app.css`, les dictionnaires `static/i18n/en.json` et `fr.json`, l'aide `static/help/en.html` et `fr.html`) |
 | `docs/decisions.md` | Les décisions techniques ; à relire avant de changer le modèle, le catalogue ou l'API |
 
 Bibliothèque standard de Go seulement ; le front est du HTML, CSS et JavaScript vanilla embarqué dans
@@ -84,5 +84,7 @@ l'interface se consigne dans `docs/decisions.md`.
 - **Ajouter un texte que le script compose** : `t("clé", {valeurs})` dans `static/app.js`,
   l'anglais dans `static/i18n/en.json` et le français dans `fr.json`, avec les mêmes `{valeurs}` ;
   les nombres passent par `count`, `pct`, `si`, `iec` ou `usd`, qui suivent la langue.
+- **Changer l'aide** : `static/help/en.html` et `fr.html`, une `<section data-section>` par panneau
+  de l'écran, les mêmes sections dans les deux langues (`TestHelpDescribesEveryPanel`).
 - **Changer les ressources** : `static/app.js` et `static/app.css` sont servis avec un paramètre de
   cache dérivé de leur contenu ; rien à incrémenter.

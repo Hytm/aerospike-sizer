@@ -13,7 +13,7 @@ records, the throughput and the topology you describe, it gives:
   recommended for each provider, the configurations you add, their fit, their usage and their
   monthly cost, with live or reference prices.
 
-It is a single Go binary with an embedded web interface, in English with a switch to French. On
+It is a single Go binary with an embedded web interface, in English with a switch to French and an in-tool help. On
 macOS it runs in the background as a launchd service and listens on <http://127.0.0.1:7310>. It
 stores nothing: every figure is computed from the form, on every change.
 

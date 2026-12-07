@@ -15,7 +15,7 @@
 | `internal/units` | Units of the texts: decimal bytes for storage, binary for memory |
 | `internal/service` | The two launchd instances, the handover and the shared listener |
 | `internal/config` | The environment variables |
-| `internal/web` | The HTTP server, `index.html` and the embedded assets (`static/app.js`, `static/app.css`, the dictionaries `static/i18n/en.json` and `fr.json`) |
+| `internal/web` | The HTTP server, `index.html` and the embedded assets (`static/app.js`, `static/app.css`, the dictionaries `static/i18n/en.json` and `fr.json`, the help `static/help/en.html` and `fr.html`) |
 | `docs/decisions.md` | The design decisions, in French; read it before changing the model, the catalog or the API |
 
 Go standard library only; the front end is vanilla HTML, CSS and JavaScript embedded in the binary
@@ -82,5 +82,7 @@ interface is logged in `docs/decisions.md`.
 - **Add a text the script composes**: `t("key", {values})` in `static/app.js`, the English in
   `static/i18n/en.json` and the French in `fr.json`, with the same `{placeholders}`; numbers go
   through `count`, `pct`, `si`, `iec` or `usd`, which follow the language.
+- **Change the help**: `static/help/en.html` and `fr.html`, one `<section data-section>` per panel of
+  the screen, the same sections in both languages (`TestHelpDescribesEveryPanel`).
 - **Change the assets**: `static/app.js` and `static/app.css` are served with a cache parameter
   derived from their content; nothing to bump.

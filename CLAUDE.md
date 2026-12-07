@@ -2,7 +2,7 @@
 
 Outil local de dimensionnement d'un cluster Aerospike à partir d'un profil de charge : nombre de nœuds,
 trafic réseau de réplication (multi-AZ ou XDR) et comparaison de coûts AWS / GCP / Azure. Binaire Go
-unique, interface web en anglais, service launchd à deux exemplaires, sur le modèle
+unique, interface web en anglais avec bascule en français et aide intégrée, service launchd à deux exemplaires, sur le modèle
 d'aerospike-wellness. Calculateur seul : rien n'est enregistré sur disque.
 
 - **Décisions techniques** : [`docs/decisions.md`](docs/decisions.md). À relire avant toute implémentation ;
@@ -21,7 +21,10 @@ locale (`make ci`), et on n'en ajoute pas.
 
 - Go standard library d'abord ; pas de JS/TS côté serveur ; front en HTML/CSS/JS vanilla embarqué
   (`internal/web/static`).
-- Interface en anglais seulement.
+- Interface en anglais par défaut, bascule en français côté client (`static/i18n/fr.json`, T32) ;
+  l'API reste en anglais, chaque texte accompagné de son code.
+- Aide intégrée : panneau à droite décrivant l'écran (`internal/web/static/help/{en,fr}.html`, T33),
+  tenu à jour avec l'interface, dans les deux langues.
 - **Crédibilité** : le dimensionnement est une estimation ; ses hypothèses sont affichées et modifiables.
   Un prix indique sa source (live, référence).
 - **Interface unifiée avec aerospike-wellness** (décision T8) : reprendre ses jetons et composants

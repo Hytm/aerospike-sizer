@@ -14,7 +14,7 @@ charge. Des enregistrements, du débit et de la topologie décrits, il donne :
   nombre de nœuds recommandés pour chaque fournisseur, les configurations ajoutées, leur adéquation,
   leur usage et leur coût mensuel, aux prix live ou de référence.
 
-C'est un binaire Go unique à interface web embarquée, en anglais avec une bascule en français. Sur
+C'est un binaire Go unique à interface web embarquée, en anglais avec une bascule en français et une aide intégrée. Sur
 macOS il tourne en arrière-plan comme service launchd et écoute sur <http://127.0.0.1:7310>. Il
 n'enregistre rien : chaque chiffre est calculé depuis le formulaire, à chaque changement.
 

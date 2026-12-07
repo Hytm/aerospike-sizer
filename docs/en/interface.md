@@ -6,6 +6,10 @@ The page is one screen: the form on the left, the results on the right. Every ch
 asks the server for a new plan; nothing is saved. **Reset** (top right) puts the form, the
 hypotheses and the comparison back to their defaults.
 
+The interface is in English. **EN | FR** in the header switches it to French, figures, units and the
+server's explanations included; the choice is kept by the browser, and `?lang=fr` in a link opens
+the page in French.
+
 Under the title, a notice recalls that every figure is an estimate and says which prices apply.
 It is followed, when they apply, by:
 
@@ -137,5 +141,5 @@ values come from and `back` (a local URL) links back to it. See [The API](api.md
 
 ## Header
 
-The header links to Aerospike Wellness when it runs on this machine (<http://127.0.0.1:7300>) and
-shows the version of the server.
+The header links to Aerospike Wellness when it runs on this machine (<http://127.0.0.1:7300>),
+switches the language (**EN | FR**) and shows the version of the server.

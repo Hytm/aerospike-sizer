@@ -56,7 +56,7 @@ func TestCrossAZTraffic(t *testing.T) {
 			t.Errorf("%s: clusters %d, note %q", c.name, tr.Clusters, tr.Note)
 		}
 	}
-	if tr := estimate(settings(func(s *Settings) { s.AZs = 2 }), workload(4)); !strings.Contains(tr.Note, "2 extra copies to random nodes, in another AZ 50% of the time") {
+	if tr := estimate(settings(func(s *Settings) { s.AZs = 2 }), workload(4)); !strings.Contains(tr.Note, "Copies beyond one per rack (2) go to random nodes, in another AZ 50% of the time") {
 		t.Errorf("note = %q", tr.Note)
 	}
 }

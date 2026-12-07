@@ -15,11 +15,12 @@
 | `internal/units` | Units of the texts: decimal bytes for storage, binary for memory |
 | `internal/service` | The two launchd instances, the handover and the shared listener |
 | `internal/config` | The environment variables |
-| `internal/web` | The HTTP server, `index.html` and the embedded assets (`static/app.js`, `static/app.css`) |
+| `internal/web` | The HTTP server, `index.html` and the embedded assets (`static/app.js`, `static/app.css`, the dictionaries `static/i18n/en.json` and `fr.json`) |
 | `docs/decisions.md` | The design decisions, in French; read it before changing the model, the catalog or the API |
 
 Go standard library only; the front end is vanilla HTML, CSS and JavaScript embedded in the binary
-(`//go:embed`), with no build chain. The interface is in English.
+(`//go:embed`), with no build chain. The interface is in English; `static/i18n/fr.json` holds its
+French, which the header switches on (decision T32).
 
 ## Checks
 
@@ -36,8 +37,8 @@ Other targets: `make fmt`, `make lint`, `make test`, `make build`, `make run`, `
 ## Tests worth knowing
 
 - `internal/sizing`: the model, vector by vector; `TestFlashIndexVectorsSharedWithWellness` holds
-  the same all-flash vectors as its twin in Wellness; `TestEveryCodeIsRecordedInT22` checks that
-  decision T22 lists every message code with its arguments.
+  the same all-flash vectors as its twin in Wellness; `TestEveryCodeIsRecordedInT22OrT32` checks
+  that decisions T22 and T32 list every message code with its arguments.
 - `internal/plan`: `TestEveryTextHasACode` makes sure every text of an answer comes with its
   message and that every code is used; `testdata/wellness-requests.jsonl` replays requests Wellness
   sends.
@@ -45,7 +46,8 @@ Other targets: `make fmt`, `make lint`, `make test`, `make build`, `make run`, `
   checkout sits next to this one (`../aerospike-wellness`, or `WELLNESS_CATALOG`); it is skipped
   otherwise.
 - `internal/web`: the page, its assets, the API; `TestFormBoundsAreTheServers` checks that every
-  bound of the form is the server's.
+  bound of the form is the server's; `TestTranslationsAreComplete` checks that the French dictionary
+  translates every text of the page, of the script and of the server's messages, and nothing else.
 - `internal/service`: the launchd manager with a fake `launchctl`.
 
 ## Conventions shared with Aerospike Wellness
@@ -72,7 +74,13 @@ interface is logged in `docs/decisions.md`.
   default and its bounds (`Bounded`), the form in `index.html` with the same bounds (`data-path`,
   `data-scale`), the field label in `internal/plan/clamps.go`, and log the decision.
 - **Add a text to an answer**: give it a code in `internal/sizing/message.go` (arguments and
-  English), list it in decision T22, make a scenario of `TestEveryTextHasACode` use it, and add its
-  wording to Wellness.
+  English), list it in decision T22 (T32 for the network), make a scenario of `TestEveryTextHasACode`
+  use it, add its French as `msg.<code>` in `static/i18n/fr.json`, and its wording to Wellness.
+- **Add a text to the page**: the English in `index.html`, on an element with `data-i18n="key"`
+  (`data-i18n-title`, `data-i18n-aria-label` for an attribute) that holds no control, and its French
+  under the key in `static/i18n/fr.json`, with the same tags.
+- **Add a text the script composes**: `t("key", {values})` in `static/app.js`, the English in
+  `static/i18n/en.json` and the French in `fr.json`, with the same `{placeholders}`; numbers go
+  through `count`, `pct`, `si`, `iec` or `usd`, which follow the language.
 - **Change the assets**: `static/app.js` and `static/app.css` are served with a cache parameter
   derived from their content; nothing to bump.

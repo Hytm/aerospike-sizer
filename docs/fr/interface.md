@@ -6,6 +6,10 @@ La page tient sur un écran : le formulaire à gauche, les résultats à droite.
 formulaire demande un nouveau plan au serveur ; rien n'est enregistré. **Reset** (en haut à
 droite) remet le formulaire, les hypothèses et la comparaison à leurs valeurs par défaut.
 
+L'interface est en anglais. **EN | FR** dans le bandeau la passe en français, chiffres, unités et
+explications du serveur compris ; le choix est gardé par le navigateur, et `?lang=fr` dans un lien
+ouvre la page en français.
+
 Sous le titre, un bandeau rappelle que chaque chiffre est une estimation et dit quels prix
 s'appliquent. Il est suivi, quand ils ont lieu d'être, de :
 
@@ -147,4 +151,4 @@ des valeurs et `back` (une URL locale) y renvoie. Voir [L'API](api.md#pré-rempl
 ## Bandeau
 
 Le bandeau renvoie vers Aerospike Wellness quand il tourne sur cette machine
-(<http://127.0.0.1:7300>) et affiche la version du serveur.
+(<http://127.0.0.1:7300>), change la langue (**EN | FR**) et affiche la version du serveur.

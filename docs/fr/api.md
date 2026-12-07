@@ -82,7 +82,7 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
   },
   "layout": { "rf": 2, "azs": 3, "racks": 3 },
   "workload": { … }, "hypotheses": { … }, "settings": { … }, "pricing": { … },
-  "network": { "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": …, "costs": { "aws": …, "gcp": …, "azure": … }, "clusters": 1, "note": "…", "warnings": [] },
+  "network": { "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": …, "costs": { "aws": …, "gcp": …, "azure": … }, "clusters": 1, "note": "…", "note_messages": [ { "code": "net.rack_aware", "text": "…", "args": { "cross_racks": 2 } }, … ], "warnings": [], "warning_messages": [] },
   "rows": [
     {
       "id": "…", "auto": true, "provider": "aws", "region": { "id": "eu-west-3", "label": "eu-west-3 · Paris" },
@@ -114,18 +114,22 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
 
 ## Messages et codes
 
-`generic.explain_messages`, `generic.check_messages`, `rows[].fit.messages` et `note_messages`
-portent les mêmes textes que `explain`, `checks` et `notes`, sous la forme `{code, text, args,
-parts}` : `code` est stable, `text` est l'anglais, `args` les valeurs citées (nombres et chaînes) et
+`generic.explain_messages`, `generic.check_messages`, `rows[].fit.messages`, `note_messages`,
+`network.note_messages` (les phrases de la note réseau, que `note` joint par des espaces) et
+`network.warning_messages` portent les mêmes textes que `explain`, `checks`, `notes`, `note` et
+`warnings`, sous la forme `{code, text, args, parts}` : `code` est stable, `text` est l'anglais, `args` les valeurs citées (nombres et chaînes) et
 `parts` les éléments que la phrase liste. Un code ne change jamais de sens ; un texte nouveau reçoit
 un code nouveau. La liste fermée des codes, de leurs arguments et de leur anglais est consignée dans
-la décision T22 de [`decisions.md`](../decisions.md), et un test la tient complète. Aerospike
-Wellness les rédige en français et en anglais.
+les décisions T22 et T32 (les codes réseau `net.*` et `warn.*`) de
+[`decisions.md`](../decisions.md), et un test la tient complète. Aerospike Wellness rédige les codes
+de T22 en français et en anglais ; l'interface rédige chaque code en français depuis
+`static/i18n/fr.json`.
 
 Les natures des arguments : une `resource` (`storage`, `ram`, `cpu`, `iops`) ; une quantité de cette
 ressource (`demand`, `needed`, `usable` : octets, vCPU ou IOPS) ; `bytes` ; des nombres (`count`,
-`tps`, `rf`, `nodes`, `racks`, …) ; des parts, 1 pour 100 % (`growth`, `fill`, `load`,
-`os_reserve_pct` ; `found` au dixième) ; `os_reserve_gib` ; des noms écrits tels quels (`provider`,
+`tps`, `rf`, `nodes`, `racks`, `cross_racks`, `extra`, `regions`, `one_in`, …) ; des parts, 1 pour
+100 % (`growth`, `fill`, `load`, `os_reserve_pct`, `share`, `hit`, `stored`, `gain` ; `found` au
+dixième) ; `os_reserve_gib` ; des noms écrits tels quels (`provider`,
 `region`, `region_label`, `instance`, `basis`).
 
 ## Pré-remplir le formulaire par l'URL

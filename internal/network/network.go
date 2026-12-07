@@ -3,7 +3,6 @@
 package network
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/Hytm/aerospike-sizer/internal/catalog"
 	"github.com/Hytm/aerospike-sizer/internal/sizing"
-	"github.com/Hytm/aerospike-sizer/internal/units"
 )
 
 // Mode is the deployment the traffic is estimated for.
@@ -163,8 +161,19 @@ type Traffic struct {
 	MonthlyGB   float64            `json:"monthly_gb"`
 	Costs       map[string]float64 `json:"costs"`    // $ per month, per provider
 	Clusters    int                `json:"clusters"` // clusters to pay for: one per region with XDR
-	Note        string             `json:"note"`
-	Warnings    []string           `json:"warnings"`
+	// Note says what the estimate counts, Warnings point at topologies that lose data on an outage
+	// and options that do not engage; NoteMessages and WarningMessages are the same sentences as
+	// codes and values (T32), the note being its messages joined with a space.
+	Note            string           `json:"note"`
+	Warnings        []string         `json:"warnings"`
+	NoteMessages    []sizing.Message `json:"note_messages"`
+	WarningMessages []sizing.Message `json:"warning_messages"`
+}
+
+// say appends a sentence to the note.
+func (t *Traffic) say(code string, args sizing.Args) {
+	t.NoteMessages = append(t.NoteMessages, sizing.Note(code, args))
+	t.Note = strings.Join(sizing.Texts(t.NoteMessages), " ")
 }
 
 // secondsPerMonth matches the hours a month compute is priced over.
@@ -212,39 +221,39 @@ func (s Settings) replicaShare(stored float64) float64 {
 }
 
 // replicaNote says what a replica write carries when it is not the whole record.
-func (s Settings) replicaNote(stored float64, rf int) string {
+func (s Settings) replicaNote(t *Traffic, stored float64, rf int) {
 	switch {
 	case rf < 2:
-		return ""
 	case stored < 1 && s.ReplicationCompression:
-		return fmt.Sprintf(" Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form, which replica-write compression leaves as it is.", units.Pct(stored))
+		t.say("net.replica_stored_kept", sizing.Args{"stored": stored})
 	case stored < 1:
-		return fmt.Sprintf(" Each replica write carries the record as stored, %s of its size: compressed at rest, it crosses the fabric in that form.", units.Pct(stored))
+		t.say("net.replica_stored", sizing.Args{"stored": stored})
 	case s.ReplicationCompression:
-		return fmt.Sprintf(" Replica-write compression (Aerospike 8.2+) saves %s of the bytes of each replica write; the client→master hop is not compressed.", units.Pct(s.ReplicationCompressionGain))
+		t.say("net.replica_compression", sizing.Args{"gain": s.ReplicationCompressionGain})
 	}
-	return ""
 }
 
 func crossAZ(s Settings, w sizing.Workload, stored float64) Traffic {
-	t := Traffic{Clusters: 1, Warnings: warnings(s, w.RF)}
+	t := Traffic{Clusters: 1, WarningMessages: warnings(s, w.RF)}
+	t.Warnings = sizing.Texts(t.WarningMessages)
+	if len(t.Warnings) == 0 {
+		t.Warnings = nil
+	}
 	if s.AZs == 1 {
 		t.BytesPerSec = map[string]float64{"write": 0, "read": 0}
-		t.Note = "Single-AZ deployment: replicas are spread across nodes only, not zones, so replication stays on the intra-zone network. Network cost is $0, but there is no zone-level fault tolerance."
+		t.say("net.single_az", nil)
 		return t
 	}
 	writes, reads := w.WritesPerSec*w.ObjectSize, w.ReadsPerSec*w.ObjectSize
 	replica := writes * s.replicaShare(stored)  // the bytes of the replica writes: the records as stored, or wire-compressed
 	remote := float64(s.AZs-1) / float64(s.AZs) // chance that a hash-placed node sits in another AZ
-	share := units.Pct(remote)
 	var write, read float64
-	var note strings.Builder
 	if !s.RackAware {
 		write = writes*remote + replica*float64(w.RF-1)*remote
 		read = reads * remote
-		fmt.Fprintf(&note, "No rack-awareness: placement ignores AZ boundaries, so the client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes land in another AZ with probability (AZs−1)/AZs = %s, whatever the client placement.", share)
+		t.say("net.no_rack", sizing.Args{"share": remote})
 		t.BytesPerSec = map[string]float64{"write": write, "read": read}
-		t.Note = note.String() + s.replicaNote(stored, w.RF)
+		s.replicaNote(&t, stored, w.RF)
 		return t
 	}
 
@@ -257,70 +266,65 @@ func crossAZ(s Settings, w sizing.Workload, stored float64) Traffic {
 		toMaster = 0
 	}
 	write = writes*toMaster + replica*(float64(crossReplicas)+float64(extra)*remote)
-	fmt.Fprintf(&note, "Rack-aware: each write ships one replica to each of the %d other rack(s)", crossReplicas)
+	t.say("net.rack_aware", sizing.Args{"cross_racks": crossReplicas})
 	if extra > 0 {
-		fmt.Fprintf(&note, " and its %d extra cop%s to random nodes, in another AZ %s of the time", extra, plural(extra, "y", "ies"), share)
+		t.say("net.extra_copies", sizing.Args{"extra": extra, "share": remote})
 	}
 	switch {
 	case coLocated:
-		note.WriteString("; Active Rack pins every master on the clients' AZ, so the client→master hop stays local.")
+		t.say("net.master_local", nil)
 	case activeRack:
-		fmt.Fprintf(&note, "; Active Rack pins every master on one rack, which clients in other AZs reach across AZs (%s of writes).", share)
+		t.say("net.master_active_rack", sizing.Args{"share": remote})
 	default:
-		fmt.Fprintf(&note, "; the master is hash-placed, so the client→master hop crosses AZs for %s of writes.", share)
+		t.say("net.master_hashed", sizing.Args{"share": remote})
 	}
 	switch {
 	case coLocated:
 		read = reads * s.ResidualRead
-		fmt.Fprintf(&note, " Reads land on the local master; only the residual rate (%s, fallback and rebalancing) crosses AZs.", units.Pct(s.ResidualRead))
+		t.say("net.reads_residual", sizing.Args{"share": s.ResidualRead})
 	case s.LocalRead:
 		hit := min(1, float64(w.RF)/float64(s.AZs))
 		read = reads * (1 - hit)
-		fmt.Fprintf(&note, " Local read: a client reads the replica of its own rack when one exists, which is min(1, RF/AZs) = %s of the time, so %s of reads cross AZs.", units.Pct(hit), units.Pct(1-hit))
+		t.say("net.reads_local", sizing.Args{"hit": hit, "share": 1 - hit})
 	default:
 		read = reads * remote
-		fmt.Fprintf(&note, " Local read is off: reads go to the master, %s of them in another AZ.", share)
+		t.say("net.reads_master", sizing.Args{"share": remote})
 	}
 	t.BytesPerSec = map[string]float64{"write": write, "read": read}
-	t.Note = note.String() + s.replicaNote(stored, w.RF)
+	s.replicaNote(&t, stored, w.RF)
 	return t
 }
 
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
-}
-
-func warnings(s Settings, rf int) []string {
-	var out []string
+func warnings(s Settings, rf int) []sizing.Message {
+	var out []sizing.Message
 	switch {
 	case s.AZs == 1:
-		out = append(out, "Single-AZ topology: replicas protect against a node failure but not against an availability-zone outage.")
+		out = append(out, sizing.Note("warn.single_az", nil))
 	case !s.RackAware && rf > 1:
 		// Hash placement puts every copy of a record in the master's AZ with probability (1/AZs)^(RF−1).
-		out = append(out, fmt.Sprintf("No rack-awareness over %d AZs: hash placement puts every copy of about one record in %s in the same AZ, which an AZ outage loses. Set one rack-id per AZ.", s.AZs, units.Count(math.Pow(float64(s.AZs), float64(rf-1)))))
+		out = append(out, sizing.Note("warn.no_rack", sizing.Args{"azs": s.AZs, "one_in": math.Pow(float64(s.AZs), float64(rf-1))}))
 	case s.ActiveRack && s.AZs > rf:
-		out = append(out, fmt.Sprintf("Active Rack only engages when every rack holds a full copy (AZ count ≤ RF, Aerospike EE 7.2+): with %d AZs and RF%d the traffic is computed without it. Raise the RF to %d or use fewer AZs.", s.AZs, rf, s.AZs))
+		out = append(out, sizing.Note("warn.active_rack_off", sizing.Args{"azs": s.AZs, "rf": rf}))
 	}
 	if s.AZs > 1 && rf > s.AZs {
-		out = append(out, fmt.Sprintf("RF%d over %d AZs: an AZ holds two copies of some records, so an AZ outage loses more than one copy. Align the AZ count with the RF, or lower the RF.", rf, s.AZs))
+		out = append(out, sizing.Note("warn.rf_over_azs", sizing.Args{"rf": rf, "azs": s.AZs}))
 	}
 	return out
 }
 
 func xdr(s Settings, w sizing.Workload) Traffic {
-	how := "(regions − 1) [active-active mesh: every region ships its writes to every other region]"
+	t := Traffic{Clusters: s.Regions}
 	if s.XDRTopology == Hub {
-		how = "(regions − 1) [hub and spoke: the hub ships every write to each spoke, and forwards a spoke's writes to the other spokes]"
+		t.say("net.xdr_hub", nil)
+	} else {
+		t.say("net.xdr_mesh", nil)
 	}
 	bytes := w.WritesPerSec * w.ObjectSize * float64(s.Regions-1)
-	note := "XDR volume = writes/s × size × " + how
 	if s.XDRCompression {
 		bytes *= 1 - s.CompressionGain
-		note += fmt.Sprintf(" × (1 − %s compression gain)", units.Pct(s.CompressionGain))
+		t.say("net.xdr_compression", sizing.Args{"gain": s.CompressionGain})
 	}
-	note += fmt.Sprintf(". Compute is counted for one cluster in each of the %d regions, each sized for the reads/s and writes/s entered (every region receives every write; enter the reads one region serves if they differ); cross-AZ replication inside each region is not included.", s.Regions)
-	return Traffic{BytesPerSec: map[string]float64{"xdr": bytes}, Clusters: s.Regions, Note: note}
+	t.say("net.xdr_clusters", sizing.Args{"regions": s.Regions})
+	t.BytesPerSec = map[string]float64{"xdr": bytes}
+	return t
 }

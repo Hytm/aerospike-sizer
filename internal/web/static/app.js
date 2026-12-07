@@ -1,18 +1,15 @@
 // Aerospike Sizer — the form drives /api/plan: every figure and explanation comes from the server.
+// The page is English; a French dictionary (static/i18n/fr.json) translates it on demand (T32).
 (function () {
   "use strict";
 
   var RESOURCES = [
-    { key: "storage", label: "Storage", ceiling: "storage_fill" },
-    { key: "ram", label: "RAM", ceiling: "ram_fill" },
-    { key: "cpu", label: "CPU", ceiling: "cpu_target" },
-    { key: "iops", label: "IOPS", ceiling: "io_target" }
+    { key: "storage", ceiling: "storage_fill" },
+    { key: "ram", ceiling: "ram_fill" },
+    { key: "cpu", ceiling: "cpu_target" },
+    { key: "iops", ceiling: "io_target" }
   ];
-  var BINDINGS = {
-    storage: "Storage-bound", ram: "RAM-bound", cpu: "CPU-bound", iops: "IOPS-bound",
-    topology: "Topology floor (RF+1)", racks: "Rack balance"
-  };
-  var FIT = { ok: ["sev-ok", "OK"], tight: ["sev-warning", "Tight"], insufficient: ["sev-critical", "Insufficient"] };
+  var FIT = { ok: "sev-ok", tight: "sev-warning", insufficient: "sev-critical" };
 
   var defaults = null;   // the form as the interface opens
   var providers = [];    // catalog
@@ -30,6 +27,7 @@
   var auto = [];         // providers whose recommended configuration is listed
   var hidden = {};       // id of an alternative or of a dense option → dismissed
   var last = null;       // last answer
+  var prefill = null;    // what the URL prefilled: source, count, way back
   var seq = 0, timer = null, poll = null, polls = 0, nextId = 1, addNodesTouched = false;
 
   function $(id) { return document.getElementById(id); }
@@ -45,23 +43,168 @@
     keys.reduce(function (v, k) { return v[k]; }, o)[leaf] = value;
   }
 
+  // ---- Languages ----
+
+  var LANGS = { en: "en-US", fr: "fr-FR" }; // language → locale of its numbers
+  var lang = "en";
+  var dict = { en: {}, fr: {} };      // the texts the script composes (en, fr) and the page's French (fr)
+  var originals = new WeakMap();      // element → its English, kept when first translated
+
+  // t words a text of the script in the current language, its {values} filled in.
+  function t(key, values) { return fill(dict[lang][key] || dict.en[key] || key, values); }
+
+  // fill puts the values in their placeholders in one pass, so that a value is never read as a
+  // placeholder.
+  function fill(s, values) {
+    return s.replace(/\{([a-z_]+)\}/g, function (p, name) {
+      return values && name in values ? String(values[name]) : p;
+    });
+  }
+
+  // chosenLang is the language asked: ?lang= in the URL, else the one kept by the browser, else
+  // English.
+  function chosenLang() {
+    var asked = new URLSearchParams(window.location.search).get("lang");
+    if (!asked) { try { asked = localStorage.getItem("sizer.lang"); } catch (e) { asked = ""; } }
+    return LANGS[asked] ? asked : "en";
+  }
+
+  // applyStatic translates the page's own text: the content of every [data-i18n] element and the
+  // attributes named by data-i18n-<attribute>, from the dictionary in French, from the originals
+  // kept at the first translation in English.
+  function applyStatic() {
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+      if (!originals.has(el)) originals.set(el, { html: el.innerHTML });
+      var fr = dict.fr[el.getAttribute("data-i18n")];
+      el.innerHTML = lang === "fr" && fr ? fr : originals.get(el).html;
+    });
+    ["title", "aria-label"].forEach(function (attr) {
+      document.querySelectorAll("[data-i18n-" + attr + "]").forEach(function (el) {
+        var kept = originals.get(el) || {};
+        if (!(attr in kept)) { kept[attr] = el.getAttribute(attr); originals.set(el, kept); }
+        var fr = dict.fr[el.getAttribute("data-i18n-" + attr)];
+        el.setAttribute(attr, lang === "fr" && fr ? fr : kept[attr]);
+      });
+    });
+    document.documentElement.lang = lang;
+    markSeg($("lang"), lang);
+  }
+
+  // setLang switches the language and draws the page again in it, form and results alike.
+  function setLang(l) {
+    lang = LANGS[l] ? l : "en";
+    try { localStorage.setItem("sizer.lang", lang); } catch (e) { /* private mode: not kept */ }
+    applyStatic();
+    if (!defaults) return;
+    buildPricing();
+    buildNetTable();
+    fillAddForm();
+    fillForm();
+    $("pricesNote").textContent = pricesNote(req.pricing.basis, req.workload.shadow);
+    renderPrefilled();
+    if (last) render(last);
+  }
+
+  // ---- Numbers and units ----
+
+  function num(v, decimals) {
+    return v.toLocaleString(LANGS[lang], { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  }
+  var UNITS = {
+    en: { si: ["B", "KB", "MB", "GB", "TB", "PB"], iec: ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] },
+    fr: { si: ["o", "Ko", "Mo", "Go", "To", "Po"], iec: ["o", "Kio", "Mio", "Gio", "Tio", "Pio"] }
+  };
   function scaled(b, base, names) {
     var i = 0;
     while (Math.abs(b) >= base && i < names.length - 1) { b /= base; i++; }
-    return i === 0 ? Math.round(b) + " " + names[0] : b.toFixed(2) + " " + names[i];
+    return (i === 0 ? num(Math.round(b), 0) : num(b, 2)) + " " + names[i];
   }
-  function si(b) { return scaled(b, 1000, ["B", "KB", "MB", "GB", "TB", "PB"]); }
-  function iec(b) { return scaled(b, 1024, ["B", "KiB", "MiB", "GiB", "TiB", "PiB"]); }
-  function count(n) { return Math.round(n).toLocaleString("en-US"); }
-  function usd(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
-  function pct(f) { return Math.round(f * 100) + "%"; }
-  function pctTenth(f) { return (f * 100).toFixed(1).replace(/\.0$/, "") + "%"; } // a measured share: 99.6%, not 100%
+  function si(b) { return scaled(b, 1000, UNITS[lang].si); }
+  function iec(b) { return scaled(b, 1024, UNITS[lang].iec); }
+  function count(n) { return num(Math.round(n), 0); }
+  function plain(v) { return v.toLocaleString(LANGS[lang], { useGrouping: false, maximumFractionDigits: 2 }); } // a figure as given: 402.65, 0.08
+  function usd(n) { return lang === "fr" ? count(n) + " $" : "$" + count(n); }
+  function usdExact(n, decimals) { return lang === "fr" ? num(n, decimals) + " $" : "$" + num(n, decimals); }
+  function pctText(s) { return lang === "fr" ? s + " %" : s + "%"; }
+  function pct(f) { return pctText(num(Math.round(f * 100), 0)); }
+  function pctTenth(f) { return pctText(num(f * 100, 1).replace(/[.,]0$/, "")); } // a measured share: 99.6%, not 100%
   function amount(key, v) {
-    return key === "storage" ? si(v) : key === "ram" ? iec(v) : key === "cpu" ? v.toFixed(1) + " vCPU" : count(v);
+    return key === "storage" ? si(v) : key === "ram" ? iec(v) : key === "cpu" ? num(v, 1) + " vCPU" : count(v);
+  }
+
+  // ---- Texts of the server ----
+
+  // KINDS gives what each argument of a message holds (sizing.argKinds), and so how it is written.
+  var KINDS = {
+    resource: "resource", demand: "amount", needed: "amount", usable: "amount", bytes: "bytes",
+    count: "count", tps: "count", ops_per_vcpu: "count", sprigs: "count", support_sprigs: "count", blocks: "count",
+    rf: "count", nodes: "count", min_nodes: "count", racks: "count", azs: "count", per_rack: "count",
+    min_per_rack: "count", best_per_rack: "count", cross_racks: "count", extra: "count", regions: "count", one_in: "count",
+    growth: "share", fill: "share", load: "share", os_reserve_pct: "share", share: "share", hit: "share", stored: "share", gain: "share",
+    found: "share_tenth", os_reserve_gib: "gib"
+  };
+  // ON_DRIVES are the items whose bytes are on the drives, in decimal units; the others are in memory.
+  var ON_DRIVES = { "part.records": true, "part.flash_index": true, "part.flash_index_support": true, "part.flash_sindex": true };
+
+  // argText writes an argument of a message by its kind.
+  function argText(m, name) {
+    var v = m.args[name];
+    switch (KINDS[name]) {
+      case "resource": return t("msg.resource." + v);
+      case "amount": return amount(m.args.resource, v);
+      case "bytes": return ON_DRIVES[m.code] ? si(v) : iec(v);
+      case "count": return count(v);
+      case "share": return pct(v);
+      case "share_tenth": return pctTenth(v);
+      case "gib": return count(v) + " " + UNITS[lang].iec[3];
+      default: return String(v);
+    }
+  }
+
+  // words writes a message of the server: its English in English; in French, the wording of its
+  // code with its values, its items joined with commas, or its English for a code without one.
+  function words(m) {
+    var tpl = dict[lang]["msg." + m.code];
+    if (lang === "en" || !tpl) return m.text;
+    var values = {};
+    if (m.parts) values.parts = m.parts.map(words).join(", ");
+    Object.keys(m.args || {}).forEach(function (name) { values[name] = argText(m, name); });
+    return fill(tpl, values);
+  }
+
+  // texts returns the texts of the server in the current language: its English, or the wording of
+  // their messages when they come one for one.
+  function texts(english, messages) {
+    if (lang === "en" || !messages || messages.length !== english.length) return english;
+    return messages.map(words);
+  }
+
+  // joined returns a text the server joins from several messages with spaces, in the current
+  // language.
+  function joined(english, messages) {
+    return lang === "en" || !messages || !messages.length ? english : messages.map(words).join(" ");
+  }
+
+  // clampText words the note of an input the server moved into its bounds: the server's in
+  // English; in French, the field as the page labels it, the value given and the value used, in
+  // the unit of the field.
+  function clampText(c) {
+    if (lang === "en") return c.note;
+    var label = dict.fr["field." + c.field];
+    if (!label) {
+      var m = /^network\.(rates|region_rates)\.(\w+)$/.exec(c.field), p = m && providers.find(function (x) { return x.key === m[2]; });
+      label = p ? fill(dict.fr["field.network." + m[1]], { provider: p.label }) : c.field;
+    }
+    var input = document.querySelector('[data-path="' + c.field + '"]'), scale = input ? scaleOf(input) : 1;
+    var write = function (v) {
+      var shown = v * scale, text = num(shown, 3).replace(/([.,]\d*?)0+$/, "$1").replace(/[.,]$/, "");
+      return scale === 100 ? pctText(text) : text;
+    };
+    return t("clamp.note", { label: label, given: write(c.given), used: write(c.used) });
   }
 
   function showFailure(err) {
-    $("failure").textContent = "The sizer service did not answer: " + err.message;
+    $("failure").textContent = t("failure", { error: err.message });
     $("failure").hidden = false;
   }
 
@@ -98,7 +241,7 @@
   // compression slider keeps its position while that compression is off (nothing saved: the
   // stored share is 1), ready for its toggle.
   function showRange(el, v) {
-    if (saved(el) && v >= 1) return;
+    if (saved(el) && v >= 1) { labelRange(el); return; }
     var value = shown(el, v);
     if (!el.hasAttribute("data-min")) { el.setAttribute("data-min", el.min); el.setAttribute("data-max", el.max); }
     el.min = Math.min(+el.getAttribute("data-min"), value);
@@ -109,9 +252,9 @@
 
   function labelRange(el) {
     var box = el.closest(".slider"), ends = box.querySelectorAll(".ends span");
-    box.querySelector("output").textContent = el.value + "%";
-    ends[0].textContent = el.min + "%";
-    ends[1].textContent = el.max + "%";
+    box.querySelector("output").textContent = pctText(el.value);
+    ends[0].textContent = pctText(el.min);
+    ends[1].textContent = pctText(el.max);
   }
 
   // markSeg lights the button of the value. A value the buttons do not offer (an RF or an AZ count
@@ -119,13 +262,13 @@
   function markSeg(seg, v) {
     var found = false;
     seg.querySelectorAll("button").forEach(function (b) {
-      var on = b.getAttribute("data-v") === v;
+      var on = (b.getAttribute("data-v") || b.getAttribute("data-lang")) === v;
       if (b.classList.contains("extra") && !on) { b.remove(); return; }
       b.classList.toggle("on", on);
       b.setAttribute("aria-pressed", on ? "true" : "false");
       found = found || on;
     });
-    if (found) return;
+    if (found || !seg.hasAttribute("data-path")) return;
     var b = document.createElement("button");
     b.type = "button";
     b.className = "extra on";
@@ -169,13 +312,14 @@
     setCheck("network.local_read", f.local, !f.rack);
     document.querySelectorAll("[data-when]").forEach(function (el) { el.hidden = !f[el.getAttribute("data-when")]; });
     bindRates(f.az ? "rates" : "region_rates");
+    $("ratesNote").textContent = t(f.az ? "rates.az" : "rates.region", { date: ratesAsOf });
     $("whatif").hidden = sameHypotheses();
   }
 
   // bindRates points the rate inputs at the rates of the current mode: between AZs, or between
   // regions for XDR.
   function bindRates(map) {
-    $("rateUnit").textContent = map === "rates" ? "$/GB cross-AZ" : "$/GB cross-region";
+    $("rateUnit").textContent = t(map === "rates" ? "rate.az" : "rate.region");
     document.querySelectorAll("#netTable input").forEach(function (el) {
       var path = "network." + map + "." + el.getAttribute("data-provider");
       if (el.getAttribute("data-path") === path) return;
@@ -238,6 +382,7 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest(".seg button");
     if (!b) return;
+    if (b.hasAttribute("data-lang")) { setLang(b.getAttribute("data-lang")); return; }
     var seg = b.parentNode, v = b.getAttribute("data-v");
     setPath(req, seg.getAttribute("data-path"), seg.getAttribute("data-type") === "int" ? parseInt(v, 10) : v);
     markSeg(seg, v);
@@ -288,6 +433,10 @@
 
   // ---- Rendering ----
 
+  function notices(cls, list) {
+    return list.map(function (text) { return '<div class="notice ' + cls + '">' + esc(text) + "</div>"; }).join("");
+  }
+
   function render(r) {
     renderSizing(r);
     renderPlacement(r);
@@ -295,9 +444,9 @@
     renderRows(r);
     renderPicks(r);
     // The inputs the server moved into their bounds, with what it used instead.
-    $("clamps").innerHTML = (r.clamps || []).map(function (c) { return '<div class="notice warn small">' + esc(c.note) + "</div>"; }).join("");
+    $("clamps").innerHTML = notices("warn small", (r.clamps || []).map(clampText));
     $("pricesNote").textContent = pricesNote(r.pricing.basis, r.workload.shadow);
-    $("notes").innerHTML = r.notes.map(function (n) { return '<div class="notice warn small">' + esc(n) + "</div>"; }).join("");
+    $("notes").innerHTML = notices("warn small", texts(r.notes, r.note_messages));
     renderDraft(r);
   }
 
@@ -308,59 +457,61 @@
   function gauge(util, ceiling, load) {
     var cls = over(load, 1) ? "crit" : over(load, tight) ? "warn" : "";
     return '<div class="gauge ' + cls + '"><div style="width:' + Math.min(100, util * 100).toFixed(1) + '%"></div>' +
-      '<span style="left:' + (ceiling * 100).toFixed(1) + '%" title="Ceiling ' + pct(ceiling) + '"></span></div>';
+      '<span style="left:' + (ceiling * 100).toFixed(1) + '%" title="' + esc(t("gauge.ceiling", { pct: pct(ceiling) })) + '"></span></div>';
   }
 
   var PARTS = {
-    storage: [["data", "records"], ["flash_index", "primary index on flash"], ["flash_sindex", "secondary indexes on flash"]],
-    ram: [["index", "primary index"], ["sprigs", "sprigs of the flash index"], ["sindex", "secondary indexes"], ["set_index", "set indexes"], ["data_ram", "records"]],
-    iops: [["read_iops", "record reads"], ["write_iops", "record writes with defrag"], ["index_iops", "flash index blocks"]]
+    storage: ["data", "flash_index", "flash_sindex"],
+    ram: ["index", "sprigs", "sindex", "set_index", "data_ram"],
+    iops: ["read_iops", "write_iops", "index_iops"]
   };
 
   // partsText lists what a demand is made of, when it has more than one part.
   function partsText(key, d) {
-    var parts = (PARTS[key] || []).filter(function (p) { return d[p[0]] > 0; });
+    var parts = (PARTS[key] || []).filter(function (p) { return d[p] > 0; });
     if (parts.length < 2) return "";
-    return parts.map(function (p) { return p[1] + " " + amount(key, d[p[0]]); }).join(" · ");
+    return parts.map(function (p) { return t("kpi.part." + p) + " " + amount(key, d[p]); }).join(" · ");
   }
+
+  function fitBadge(status) { return '<span class="badge ' + FIT[status] + '">' + esc(t("fit." + status)) + "</span>"; }
 
   function renderSizing(r) {
     var g = r.generic, h = r.hypotheses, w = r.workload, d = g.demand;
     $("nodes").textContent = g.nodes || "—";
     var b = $("binding");
     b.className = "badge " + (g.nodes ? "sev-info" : "sev-critical");
-    b.textContent = g.nodes ? BINDINGS[g.binding] : "No fit";
-    $("explain").textContent = g.explain;
-    $("checks").innerHTML = g.checks.map(function (c) { return '<div class="notice warn small">' + esc(c) + "</div>"; }).join("");
+    b.textContent = g.nodes ? t("binding." + g.binding) : t("binding.none");
+    $("explain").textContent = joined(g.explain, g.explain_messages);
+    $("checks").innerHTML = notices("warn small", texts(g.checks, g.check_messages));
     var titles = {
-      storage: "Storage to place", ram: w.index_on === "flash" ? "Memory (index on flash)" : "Memory",
-      cpu: "CPU", iops: "Device IOPS"
+      storage: t("kpi.storage"), ram: t(w.index_on === "flash" ? "kpi.ram_flash" : "kpi.ram"),
+      cpu: t("kpi.cpu"), iops: t("kpi.iops")
     };
     $("kpis").innerHTML = RESOURCES.map(function (res) {
       var demand = d[res.key], ceiling = h[res.ceiling];
       if (!demand) {
-        var why = res.key === "storage" && w.engine === "memory" ? "Nothing on device in memory mode" : res.key === "iops" ? "No device operation" : "No demand";
-        return '<div class="kpi"><div class="l">' + titles[res.key] + '</div><div class="v">—</div><div class="n">' + why + "</div></div>";
+        var why = res.key === "storage" && w.engine === "memory" ? t("kpi.none.storage") : res.key === "iops" ? t("kpi.none.iops") : t("kpi.none");
+        return '<div class="kpi"><div class="l">' + esc(titles[res.key]) + '</div><div class="v">—</div><div class="n">' + esc(why) + "</div></div>";
       }
       var util = g.utilization[res.key] || 0, load = g.load[res.key] || 0, need = g.need[res.key];
-      var parts = [res.key === "cpu" ? count(d.tps) + " transactions/s at the horizon" : partsText(res.key, d)];
-      if (res.key === "storage" && d.flash_index > 0) parts.push("partition-tree-sprigs " + d.sprigs_per_partition);
-      if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(pctTenth(w.device_share) + " of the record bytes on device");
-      if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(pctTenth(w.memory_share) + " of the record bytes in memory");
-      if ((res.key === "storage" && d.data > 0 || res.key === "ram" && d.data_ram > 0) && h.compression < 1) parts.push("records compressed to " + pct(h.compression) + " of their size");
-      if (res.key === "iops" && d.write_iops > 0 && w.writes_to_device < 1) parts.push(pctTenth(w.writes_to_device) + " of the writes reach the device");
-      if (res.key === "iops" && d.blocks_per_read > 1) parts.push(d.blocks_per_read + " blocks of 4 KiB per read");
-      if (res.key === "iops" && d.read_iops > 0 && w.reads_from_device < 1) parts.push(pctTenth(w.reads_from_device) + " of the reads served from the device");
-      if (res.key === "iops" && d.read_iops > 0 && w.reads_found < 1) parts.push(pctTenth(w.reads_found) + " of the reads find a record (the others read no record block)");
+      var parts = [res.key === "cpu" ? t("kpi.tps", { tps: count(d.tps) }) : partsText(res.key, d)];
+      if (res.key === "storage" && d.flash_index > 0) parts.push(t("kpi.sprigs", { sprigs: d.sprigs_per_partition }));
+      if (res.key === "storage" && d.data > 0 && w.device_share < 1) parts.push(t("kpi.device_share", { share: pctTenth(w.device_share) }));
+      if (res.key === "ram" && d.data_ram > 0 && w.memory_share < 1) parts.push(t("kpi.memory_share", { share: pctTenth(w.memory_share) }));
+      if ((res.key === "storage" && d.data > 0 || res.key === "ram" && d.data_ram > 0) && h.compression < 1) parts.push(t("kpi.compressed", { share: pct(h.compression) }));
+      if (res.key === "iops" && d.write_iops > 0 && w.writes_to_device < 1) parts.push(t("kpi.writes_to_device", { share: pctTenth(w.writes_to_device) }));
+      if (res.key === "iops" && d.blocks_per_read > 1) parts.push(t("kpi.blocks", { blocks: d.blocks_per_read }));
+      if (res.key === "iops" && d.read_iops > 0 && w.reads_from_device < 1) parts.push(t("kpi.reads_from_device", { share: pctTenth(w.reads_from_device) }));
+      if (res.key === "iops" && d.read_iops > 0 && w.reads_found < 1) parts.push(t("kpi.reads_found", { share: pctTenth(w.reads_found) }));
       parts = parts.filter(Boolean).join(" · ");
-      var needed = need === undefined ? "no node count works" : need + " node" + (need === 1 ? "" : "s") + " needed";
-      return '<div class="kpi"><div class="l">' + titles[res.key] + '</div><div class="v">' + amount(res.key, demand) + "</div>" +
-        (parts ? '<div class="n">' + parts + "</div>" : "") +
-        '<div class="n">' + needed + " · " + amount(res.key, g.usable[res.key]) + " usable per node</div>" +
-        (g.nodes ? '<div class="use">' + gauge(util, ceiling, load) + '<div class="n">' + pct(util) + " used at peak · ceiling " + pct(ceiling) + (res.key === "ram" && d.data_ram > 0 ? " (records at the storage fill)" : "") + "</div></div>" : "") +
+      var needed = need === undefined ? t("kpi.no_count") : need === 1 ? t("kpi.needed.one") : t("kpi.needed.many", { n: need });
+      return '<div class="kpi"><div class="l">' + esc(titles[res.key]) + '</div><div class="v">' + amount(res.key, demand) + "</div>" +
+        (parts ? '<div class="n">' + esc(parts) + "</div>" : "") +
+        '<div class="n">' + esc(needed + " · " + t("kpi.usable", { amount: amount(res.key, g.usable[res.key]) })) + "</div>" +
+        (g.nodes ? '<div class="use">' + gauge(util, ceiling, load) + '<div class="n">' + esc(t("kpi.used", { used: pct(util), ceiling: pct(ceiling) }) + (res.key === "ram" && d.data_ram > 0 ? t("kpi.records_fill") : "")) + "</div></div>" : "") +
         "</div>";
     }).join("");
-    $("ceilingsHead").textContent = "ceilings: " + RESOURCES.map(function (res) { return res.label + " " + pct(h[res.ceiling]); }).join(" · ");
+    $("ceilingsHead").textContent = t("ceilings.head", { list: RESOURCES.map(function (res) { return t("resource." + res.key) + " " + pct(h[res.ceiling]); }).join(" · ") });
   }
 
   // renderPicks recalls, beside the count of generic nodes, the configuration recommended to each
@@ -374,27 +525,27 @@
       var i = row.instance, fit = row.fit.status;
       return '<span class="pick"><span class="dot" style="background:' + esc(p.color) + '"></span> ' + esc(p.label) +
         " <strong>" + row.nodes + " × " + esc(i.name) + "</strong> " +
-        '<span class="muted">' + i.vcpu + " vCPU · " + i.ram_gib + " GiB · " + usd(row.cost.total) + "/month</span>" +
-        (fit !== "ok" ? ' <span class="badge ' + FIT[fit][0] + '">' + FIT[fit][1] + "</span>" : "") +
-        (best && best.id === row.id ? ' <span class="badge sev-ok">lowest cost</span>' : "") + "</span>";
+        '<span class="muted">' + esc(t("picks.spec", { vcpu: i.vcpu, ram: i.ram_gib, cost: usd(row.cost.total) })) + "</span>" +
+        (fit !== "ok" ? " " + fitBadge(fit) : "") +
+        (best && best.id === row.id ? ' <span class="badge sev-ok">' + esc(t("badge.lowest")) + "</span>" : "") + "</span>";
     }).filter(Boolean);
     $("picks").hidden = !picks.length;
-    $("picks").innerHTML = picks.length ? '<span class="muted">Recommended per provider, in the <a href="#compare">cost comparison</a>:</span>' + picks.join("") : "";
+    $("picks").innerHTML = picks.length ? '<span class="muted">' + t("picks.intro") + "</span>" + picks.join("") : "";
   }
 
   function renderPlacement(r) {
     var n = r.generic.nodes, s = r.settings, groups = [];
     if (!n) {
-      $("racks").innerHTML = '<div class="muted small">No node count works with this generic node.</div>';
+      $("racks").innerHTML = '<div class="muted small">' + esc(t("placement.none")) + "</div>";
       return;
     }
     if (s.mode === "region") {
-      for (var k = 0; k < s.regions; k++) groups.push({ title: "Region " + (k + 1) + " · full copy", nodes: n, first: 1 });
+      for (var k = 0; k < s.regions; k++) groups.push({ title: t("placement.region", { n: k + 1 }), nodes: n, first: 1 });
     } else {
       var first = 1;
       for (var i = 0; i < s.azs; i++) {
         var size = Math.floor(n / s.azs) + (i < n % s.azs ? 1 : 0), az = String.fromCharCode(97 + i); // a…l for the 12 AZs the server accepts
-        var title = s.rack_aware ? "Rack " + (i + 1) + " · AZ " + az : s.azs > 1 ? "AZ " + az + " · no rack ID" : "AZ a";
+        var title = s.rack_aware ? t("placement.rack", { n: i + 1, az: az }) : s.azs > 1 ? t("placement.az_no_rack", { az: az }) : t("placement.single");
         groups.push({ title: title, nodes: size, first: first });
         first += size;
       }
@@ -402,7 +553,7 @@
     $("racks").innerHTML = groups.map(function (gr) {
       var chips = "";
       if (gr.nodes > 48) {
-        chips = '<span class="node">' + gr.nodes + " nodes</span>";
+        chips = '<span class="node">' + esc(t("placement.nodes", { n: gr.nodes })) + "</span>";
       } else {
         for (var j = 0; j < gr.nodes; j++) chips += '<span class="node">N' + String(gr.first + j).padStart(2, "0") + "</span>";
       }
@@ -414,19 +565,19 @@
     $("netTable").querySelector("tbody").innerHTML = providers.map(function (p) {
       return '<tr data-provider="' + esc(p.key) + '"><td><span class="dot" style="background:' + esc(p.color) + '"></span> ' + esc(p.label) + "</td>" +
         '<td class="num" data-cell="gb"></td>' +
-        '<td class="num"><input type="number" data-provider="' + esc(p.key) + '" data-path="network.rates.' + esc(p.key) + '" min="0" step="0.001" aria-label="' + esc(p.label) + ' rate, $ per GB"></td>' +
+        '<td class="num"><input type="number" data-provider="' + esc(p.key) + '" data-path="network.rates.' + esc(p.key) + '" min="0" step="0.001" aria-label="' + esc(t("net.rate_aria", { provider: p.label })) + '"></td>' +
         '<td class="num" data-cell="cost"></td></tr>';
     }).join("");
   }
 
   function renderNetwork(r) {
-    var t = r.network;
-    $("netNote").textContent = t.note;
-    $("netWarnings").innerHTML = t.warnings ? t.warnings.map(function (w) { return '<div class="notice warn">' + esc(w) + "</div>"; }).join("") : "";
+    var n = r.network;
+    $("netNote").textContent = joined(n.note, n.note_messages);
+    $("netWarnings").innerHTML = n.warnings ? notices("warn", texts(n.warnings, n.warning_messages)) : "";
     providers.forEach(function (p) {
       var tr = $("netTable").querySelector('tr[data-provider="' + p.key + '"]');
-      tr.querySelector('[data-cell="gb"]').textContent = t.monthly_gb.toLocaleString("en-US", { maximumFractionDigits: 1 });
-      tr.querySelector('[data-cell="cost"]').textContent = usd(t.costs[p.key]);
+      tr.querySelector('[data-cell="gb"]').textContent = n.monthly_gb.toLocaleString(LANGS[lang], { maximumFractionDigits: 1 });
+      tr.querySelector('[data-cell="cost"]').textContent = usd(n.costs[p.key]);
     });
   }
 
@@ -466,58 +617,63 @@
       if (!list.length) return;
       var low = cheapest(list);
       html += '<tr class="group"><td colspan="7"><span class="dot" style="background:' + esc(p.color) + '"></span><strong>' + esc(p.label) + "</strong> " +
-        '<span class="muted small">' + list.length + " configuration" + (list.length > 1 ? "s" : "") +
-        (low ? " · from " + usd(low.cost.total) + "/month" : "") + "</span></td></tr>";
+        '<span class="muted small">' + esc((list.length > 1 ? t("group.count.many", { n: list.length }) : t("group.count.one")) +
+        (low ? t("group.from", { cost: usd(low.cost.total) }) : "")) + "</span></td></tr>";
       list.forEach(function (row) {
         family(row).forEach(function (c) { html += rowHTML(c.row, p, c.kind, best); });
       });
     });
-    $("rows").innerHTML = html || '<tr><td colspan="7" class="muted">No configuration: add one below.</td></tr>';
+    $("rows").innerHTML = html || '<tr><td colspan="7" class="muted">' + esc(t("rows.none")) + "</td></tr>";
   }
 
   function priceSource(row, p) {
     if (row.price.basis === "commitment_1y") {
-      var terms = row.instance.reserved_via === "savings-plan" ? "EC2 Instance Savings Plan, 1 year, No Upfront" : pricesTerms[p.key];
-      return '<span class="nature" title="1-year commitment list price in US East (' + esc(terms) + "), read on " + esc(pricesAsOf) + ': no live source publishes it">reference · 1 year</span>';
+      var terms = row.instance.reserved_via === "savings-plan" ? t("price.terms.sp") : pricesTerms[p.key];
+      return '<span class="nature" title="' + esc(t("price.commitment.title", { terms: terms, date: pricesAsOf })) + '">' + esc(t("price.commitment")) + "</span>";
     }
-    if (row.price.source === "pending") return '<span class="nature"><span class="spinner"></span> looking up</span>';
+    if (row.price.source === "pending") return '<span class="nature"><span class="spinner"></span> ' + esc(t("price.pending")) + "</span>";
     var badge = row.price.source === "live"
-      ? '<span class="nature live" title="Public on-demand price in ' + esc(row.region.id) + '">live</span>'
-      : '<span class="nature" title="Reference on-demand list price in US East, read on ' + esc(pricesAsOf) + '">reference</span>';
-    if (livePrices[p.key]) badge += ' <button class="btn icon" type="button" data-refresh="' + esc(row.id) + '" title="Look the price up again">↻</button>';
+      ? '<span class="nature live" title="' + esc(t("price.live.title", { region: row.region.id })) + '">' + esc(t("price.live")) + "</span>"
+      : '<span class="nature" title="' + esc(t("price.reference.title", { date: pricesAsOf })) + '">' + esc(t("price.reference")) + "</span>";
+    if (livePrices[p.key]) badge += ' <button class="btn icon" type="button" data-refresh="' + esc(row.id) + '" title="' + esc(t("price.refresh")) + '">↻</button>';
     return badge;
+  }
+
+  function badge(cls, text, title) {
+    return ' <span class="badge ' + cls + '" title="' + esc(title) + '">' + esc(text) + "</span>";
   }
 
   // rowHTML draws a configuration; kind tells a row that completes another ("alt", "dense") from
   // one of its own ("").
   function rowHTML(row, p, kind, best) {
     var i = row.instance, h = last.hypotheses, isBest = best && best.id === row.id;
-    var tags = (row.auto ? ' <span class="badge sev-info" title="Lowest reference price on the selected basis among the types its region offers, plus 2 % per node, every load under 85 %; follows the form">recommended</span>' : "") +
-      (kind === "alt" ? ' <span class="badge sev-info" title="Cheapest instance type that fits comfortably with as many nodes">comfortable alternative</span>' : "") +
-      (kind === "dense" ? ' <span class="badge sev-info" title="Sized by the same rule with at least ' + bestPerRack + ' nodes per rack: at least ' + minPerRack + ' per rack are recommended, ideally ' + bestPerRack + ', so that losing a node takes a smaller share of the cluster; the recommendation holds fewer">' + perRack(row) + ' per rack</span>' : "") +
-      (isBest ? ' <span class="badge sev-ok" title="Lowest monthly cost among the configurations that fit comfortably">lowest cost</span>' : "");
+    var tags = (row.auto ? badge("sev-info", t("badge.recommended"), t("badge.recommended.title")) : "") +
+      (kind === "alt" ? badge("sev-info", t("badge.alt"), t("badge.alt.title")) : "") +
+      (kind === "dense" ? badge("sev-info", t("badge.dense", { n: perRack(row) }), t("badge.dense.title", { best: bestPerRack, min: minPerRack })) : "") +
+      (isBest ? badge("sev-ok", t("badge.lowest"), t("badge.lowest.title")) : "");
     var usage = RESOURCES.map(function (res) {
-      var u = row.fit.utilization[res.key];
-      if (u === undefined) return '<span>' + res.label + '</span><span></span><span class="pct">—</span>';
-      return "<span>" + res.label + "</span>" + gauge(u, h[res.ceiling], row.fit.load[res.key]) + '<span class="pct">' + pct(u) + "</span>";
+      var u = row.fit.utilization[res.key], label = esc(t("resource." + res.key));
+      if (u === undefined) return "<span>" + label + '</span><span></span><span class="pct">—</span>';
+      return "<span>" + label + "</span>" + gauge(u, h[res.ceiling], row.fit.load[res.key]) + '<span class="pct">' + pct(u) + "</span>";
     }).join("");
     var c = row.cost, sh = row.shadow;
-    var shadow = sh ? '<div class="small muted" title="One ' + esc(sh.label) + ' volume per drive, in whole GiB, at least as large as the drive, at the US East reference price of $' + sh.gib_month + ' per GiB-month read on ' + esc(sh.as_of) + '; the baseline performance it includes (' + count(sh.iops) + ' IOPS, ' + sh.mbps + ' MB/s) is not exceeded">shadow ' + usd(c.shadow) + " · " + sh.volumes + "×" + count(sh.gib / sh.volumes) + " GiB " + esc(sh.label) + "</div>" : "";
+    var shadow = sh ? '<div class="small muted" title="' + esc(t("row.shadow.title", { label: sh.label, price: plain(sh.gib_month), date: sh.as_of, iops: count(sh.iops), mbps: sh.mbps })) + '">' +
+      esc(t("row.shadow", { cost: usd(c.shadow), volumes: sh.volumes, gib: count(sh.gib / sh.volumes), label: sh.label })) + "</div>" : "";
     return '<tr class="' + (kind ? "alt" : "") + (isBest ? " choice" : "") + '">' +
       "<td><strong>" + esc(i.name) + "</strong>" + tags +
-      '<div class="small muted">' + i.vcpu + " vCPU · " + i.ram_gib + " GiB · " + i.drives + "×" + i.drive_gb + " GB NVMe · " + count(i.iops) + " IOPS" + (i.arch === "arm64" ? " · arm64" : "") + "</div>" +
+      '<div class="small muted">' + esc(t("row.spec", { vcpu: i.vcpu, ram: i.ram_gib, drives: i.drives, gb: plain(i.drive_gb), iops: count(i.iops) }) + (i.arch === "arm64" ? t("row.arm64") : "")) + "</div>" +
       '<div class="small muted">' + esc(row.region.label) + "</div></td>" +
-      '<td class="num"><input type="number" class="qty" min="1" step="1" value="' + row.nodes + '" data-row="' + esc(row.id) + '" aria-label="Nodes"></td>' +
-      '<td><span class="badge ' + FIT[row.fit.status][0] + '">' + FIT[row.fit.status][1] + "</span>" +
-      '<div class="checks">' + row.fit.checks.map(esc).join(" ") + "</div></td>" +
+      '<td class="num"><input type="number" class="qty" min="1" step="1" value="' + row.nodes + '" data-row="' + esc(row.id) + '" aria-label="' + esc(t("row.nodes_aria")) + '"></td>' +
+      "<td>" + fitBadge(row.fit.status) +
+      '<div class="checks">' + texts(row.fit.checks, row.fit.messages).map(esc).join(" ") + "</div></td>" +
       '<td><div class="usage">' + usage + "</div></td>" +
-      '<td class="num">$' + row.price.hourly.toFixed(3) + '<div class="small">' + priceSource(row, p) + "</div></td>" +
+      '<td class="num">' + usdExact(row.price.hourly, 3) + '<div class="small">' + priceSource(row, p) + "</div></td>" +
       '<td class="num"><div class="cost">' + usd(c.total) + "</div>" +
-      '<div class="small muted">compute ' + usd(c.compute) + (c.clusters > 1 ? " (" + c.clusters + " clusters)" : "") + "</div>" +
+      '<div class="small muted">' + esc(t("row.compute", { cost: usd(c.compute) }) + (c.clusters > 1 ? t("row.clusters", { n: c.clusters }) : "")) + "</div>" +
       shadow +
-      '<div class="small muted">network ' + usd(c.network) + "</div>" +
-      '<div class="small muted">' + usd(c.total * 12) + "/year</div></td>" +
-      '<td><button class="btn icon danger" type="button" data-remove="' + esc(row.id) + '" title="Remove">✕</button></td></tr>';
+      '<div class="small muted">' + esc(t("row.network", { cost: usd(c.network) })) + "</div>" +
+      '<div class="small muted">' + esc(t("row.year", { cost: usd(c.total * 12) })) + "</div></td>" +
+      '<td><button class="btn icon danger" type="button" data-remove="' + esc(row.id) + '" title="' + esc(t("row.remove")) + '">✕</button></td></tr>';
   }
 
   // draft is the configuration the add row composes, which the server sizes with the plan (T30).
@@ -532,10 +688,9 @@
   function renderDraft(r) {
     var d = r.draft, name = d ? d.instance : $("addInstance").value, hint = "";
     if (d && d.nodes) {
-      hint = d.nodes + " × " + name + ": the fewest nodes of this type that " +
-        (d.status === "ok" ? "keep every load under " + pct(tight) + "." : "hold the ceilings; no count keeps every load under " + pct(tight) + ".");
+      hint = t(d.status === "ok" ? "draft.ok" : "draft.holds", { n: d.nodes, type: name, pct: pct(tight) });
     } else if (d) {
-      hint = "No node count of " + name + " suits this workload; the count of the generic node stands.";
+      hint = t("draft.none", { type: name });
     }
     $("addNodesHint").textContent = hint;
     var n = d && d.nodes ? d.nodes : r.generic.nodes;
@@ -617,24 +772,29 @@
     return providers.find(function (x) { return x.key === $("addProvider").value; }) || providers[0];
   }
 
-  // buildPricing adds one select per provider for the region of its recommendation.
+  // buildPricing adds one select per provider for the region of its recommendation; built again in
+  // another language, it keeps the regions chosen.
   function buildPricing() {
     providers.forEach(function (p) {
+      var path = "pricing.regions." + p.key, old = document.querySelector('select[data-path="' + path + '"]');
       var label = document.createElement("label"), sel = document.createElement("select");
       label.className = "f";
-      label.textContent = p.label + " region";
-      sel.setAttribute("data-path", "pricing.regions." + p.key);
-      sel.setAttribute("aria-label", p.label + " region of the recommendation");
+      label.innerHTML = '<span class="t"></span>';
+      label.querySelector(".t").textContent = t("pricing.region", { provider: p.label });
+      sel.setAttribute("data-path", path);
+      sel.setAttribute("aria-label", t("pricing.region_aria", { provider: p.label }));
       sel.innerHTML = options(p.regions, function (r) { return r.id; }, function (r) { return r.label; });
       label.appendChild(sel);
-      $("pricing").appendChild(label);
+      if (old) old.parentNode.replaceWith(label); else $("pricing").appendChild(label);
     });
   }
 
   function fillAddForm() {
-    var p = addProvider();
+    var p = addProvider(), region = $("addRegion").value;
+    $("addProvider").innerHTML = options(providers, function (x) { return x.key; }, function (x) { return x.label; });
+    $("addProvider").value = p.key;
     $("addRegion").innerHTML = options(p.regions, function (r) { return r.id; }, function (r) { return r.label; });
-    $("addRegion").value = p.default_region;
+    $("addRegion").value = p.regions.some(function (r) { return r.id === region; }) ? region : p.default_region;
     fillInstances();
   }
 
@@ -649,7 +809,7 @@
     });
     $("addInstance").innerHTML = families.map(function (f) {
       return '<optgroup label="' + esc(f) + '">' + options(byFamily[f], function (i) { return i.name; }, function (i) {
-        return i.name + " — " + i.vcpu + " vCPU, " + i.ram_gib + " GiB, " + (i.drives * i.drive_gb / 1000).toFixed(1) + " TB" + (i.arch === "arm64" ? ", arm64" : "");
+        return t("instance.option", { name: i.name, vcpu: i.vcpu, ram: i.ram_gib, tb: num(i.drives * i.drive_gb / 1000, 1) }) + (i.arch === "arm64" ? t("instance.arm64") : "");
       }) + "</optgroup>";
     }).join("");
     $("addInstance").value = kept;
@@ -661,7 +821,7 @@
     addNodesTouched = false;
     schedule(0);
   }
-  $("addProvider").addEventListener("change", function () { fillAddForm(); draftChanged(); });
+  $("addProvider").addEventListener("change", function () { $("addRegion").value = ""; fillAddForm(); draftChanged(); });
   $("addRegion").addEventListener("change", function () { fillInstances(); draftChanged(); });
   $("addInstance").addEventListener("change", draftChanged);
   $("addNodes").addEventListener("input", function () { addNodesTouched = true; });
@@ -728,15 +888,23 @@
       applied++;
     });
     if (!applied) return;
-    var source = params.get("source") || "the link", back = document.body.getAttribute("data-back"), note = $("prefilled");
-    note.textContent = "Prefilled from " + source + ": " + applied + " value" + (applied > 1 ? "s" : "") + " of the form come from it. ";
-    if (back) {
+    prefill = { source: params.get("source") || "", applied: applied, back: document.body.getAttribute("data-back"), asked: !!params.get("back") };
+    renderPrefilled();
+  }
+
+  // renderPrefilled says what the URL prefilled, in the current language.
+  function renderPrefilled() {
+    var note = $("prefilled");
+    if (!prefill) return;
+    var source = prefill.source || t("prefilled.source");
+    note.textContent = prefill.applied > 1 ? t("prefilled.many", { source: source, n: prefill.applied }) : t("prefilled.one", { source: source });
+    if (prefill.back) {
       var a = document.createElement("a");
-      a.href = back;
-      a.textContent = "Back to " + source;
+      a.href = prefill.back;
+      a.textContent = t("prefilled.back", { source: source });
       note.appendChild(a);
-    } else if (params.get("back")) {
-      note.appendChild(document.createTextNode("The page it links back to is not local: no link back."));
+    } else if (prefill.asked) {
+      note.appendChild(document.createTextNode(t("prefilled.no_back")));
     }
     note.hidden = false;
   }
@@ -747,24 +915,29 @@
   function pricesNote(basis, shadow) {
     var note;
     if (basis === "commitment_1y") {
-      note = "Prices: 1-year commitment list prices in US East read on " + pricesAsOf + ", whatever the region (AWS " + pricesTerms.aws +
-        ", or EC2 Instance Savings Plan where AWS sells no reserved instance; Azure " + pricesTerms.azure + "; Google Cloud " + pricesTerms.gcp + "): no live source publishes them.";
+      note = t("prices.commitment", { date: pricesAsOf, aws: pricesTerms.aws, azure: pricesTerms.azure, gcp: pricesTerms.gcp });
     } else {
       var live = providers.filter(function (p) { return livePrices[p.key]; }).map(function (p) { return p.label; });
-      var reference = "the reference on-demand list price in US East read on " + pricesAsOf;
-      note = !live.length ? "Prices: " + reference + " applies to every configuration (live lookups are off on this server)."
-        : "Prices: " + live.join(" and ") + " are read live for the chosen region (AWS price list, Azure Retail Prices API); otherwise, and for the other providers, " + reference + " applies.";
+      var reference = t("prices.reference", { date: pricesAsOf });
+      note = !live.length ? t("prices.offline", { reference: reference }) : t("prices.live", { live: live.join(t("prices.and")), reference: reference });
     }
     if (shadow) {
-      note += " Shadow volumes: US East reference prices per GiB-month read on " + shadowAsOf + " (" +
-        providers.map(function (p) { return p.label + " " + p.shadow.label + " $" + p.shadow.gib_month; }).join(", ") + "), whatever the region.";
+      note += t("prices.shadow", { date: shadowAsOf, list: providers.map(function (p) { return t("prices.shadow.item", { provider: p.label, label: p.shadow.label, price: plain(p.shadow.gib_month) }); }).join(", ") });
     }
     return note;
   }
 
   // ---- Start ----
 
-  fetch("/api/defaults").then(function (r) { return r.json(); }).then(function (d) {
+  function getJSON(url) { return fetch(url).then(function (r) { return r.json(); }); }
+
+  var version = (document.querySelector('script[src*="app.js"]').src.split("?v=")[1] || "");
+  Promise.all([getJSON("/api/defaults"), getJSON("/static/i18n/en.json?v=" + version), getJSON("/static/i18n/fr.json?v=" + version)]).then(function (loaded) {
+    var d = loaded[0];
+    dict.en = loaded[1];
+    dict.fr = loaded[2];
+    lang = chosenLang();
+    applyStatic();
     defaults = d.request;
     delete defaults.rows;
     providers = d.providers;
@@ -782,8 +955,6 @@
     auto = defaults.auto.slice();
     $("pricesNote").textContent = pricesNote(defaults.pricing.basis, defaults.workload.shadow);
     buildPricing();
-    document.querySelectorAll(".ratesAsOf").forEach(function (el) { el.textContent = ratesAsOf; });
-    $("addProvider").innerHTML = options(providers, function (p) { return p.key; }, function (p) { return p.label; });
     fillAddForm();
     buildNetTable();
     applyQuery();

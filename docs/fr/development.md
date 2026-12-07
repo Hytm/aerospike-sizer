@@ -15,11 +15,12 @@
 | `internal/units` | Unités des textes : octets décimaux pour le stockage, binaires pour la mémoire |
 | `internal/service` | Les deux exemplaires launchd, la relève et l'écoute partagée |
 | `internal/config` | Les variables d'environnement |
-| `internal/web` | Le serveur HTTP, `index.html` et les ressources embarquées (`static/app.js`, `static/app.css`) |
+| `internal/web` | Le serveur HTTP, `index.html` et les ressources embarquées (`static/app.js`, `static/app.css`, les dictionnaires `static/i18n/en.json` et `fr.json`) |
 | `docs/decisions.md` | Les décisions techniques ; à relire avant de changer le modèle, le catalogue ou l'API |
 
 Bibliothèque standard de Go seulement ; le front est du HTML, CSS et JavaScript vanilla embarqué dans
-le binaire (`//go:embed`), sans chaîne de construction. L'interface est en anglais.
+le binaire (`//go:embed`), sans chaîne de construction. L'interface est en anglais ;
+`static/i18n/fr.json` porte son français, que le bandeau active (décision T32).
 
 ## Vérifications
 
@@ -36,15 +37,17 @@ Autres cibles : `make fmt`, `make lint`, `make test`, `make build`, `make run`, 
 ## Tests à connaître
 
 - `internal/sizing` : le modèle, vecteur par vecteur ; `TestFlashIndexVectorsSharedWithWellness`
-  tient les mêmes vecteurs all-flash que son jumeau chez Wellness ; `TestEveryCodeIsRecordedInT22`
-  vérifie que la décision T22 liste chaque code de message avec ses arguments.
+  tient les mêmes vecteurs all-flash que son jumeau chez Wellness ; `TestEveryCodeIsRecordedInT22OrT32`
+  vérifie que les décisions T22 et T32 listent chaque code de message avec ses arguments.
 - `internal/plan` : `TestEveryTextHasACode` s'assure que chaque texte d'une réponse vient avec son
   message et que chaque code est employé ; `testdata/wellness-requests.jsonl` rejoue des requêtes
   que Wellness envoie.
 - `internal/catalog` : `TestCatalogMatchesWellness` compare le catalogue à celui de Wellness quand
   son dépôt est à côté de celui-ci (`../aerospike-wellness`, ou `WELLNESS_CATALOG`) ; sauté sinon.
 - `internal/web` : la page, ses ressources, l'API ; `TestFormBoundsAreTheServers` vérifie que chaque
-  borne du formulaire est celle du serveur.
+  borne du formulaire est celle du serveur ; `TestTranslationsAreComplete` vérifie que le
+  dictionnaire français traduit chaque texte de la page, du script et des messages du serveur, et
+  rien d'autre.
 - `internal/service` : le gestionnaire launchd avec un faux `launchctl`.
 
 ## Conventions partagées avec Aerospike Wellness
@@ -72,7 +75,14 @@ l'interface se consigne dans `docs/decisions.md`.
   avec les mêmes bornes (`data-path`, `data-scale`), son libellé dans `internal/plan/clamps.go`, et
   consigner la décision.
 - **Ajouter un texte à une réponse** : lui donner un code dans `internal/sizing/message.go`
-  (arguments et anglais), le lister dans la décision T22, le faire employer par un scénario de
-  `TestEveryTextHasACode`, et ajouter sa rédaction chez Wellness.
+  (arguments et anglais), le lister dans la décision T22 (T32 pour le réseau), le faire employer par
+  un scénario de `TestEveryTextHasACode`, ajouter son français sous `msg.<code>` dans
+  `static/i18n/fr.json`, et sa rédaction chez Wellness.
+- **Ajouter un texte à la page** : l'anglais dans `index.html`, sur un élément portant
+  `data-i18n="clé"` (`data-i18n-title`, `data-i18n-aria-label` pour un attribut) et aucun contrôle,
+  et son français sous la clé dans `static/i18n/fr.json`, avec les mêmes balises.
+- **Ajouter un texte que le script compose** : `t("clé", {valeurs})` dans `static/app.js`,
+  l'anglais dans `static/i18n/en.json` et le français dans `fr.json`, avec les mêmes `{valeurs}` ;
+  les nombres passent par `count`, `pct`, `si`, `iec` ou `usd`, qui suivent la langue.
 - **Changer les ressources** : `static/app.js` et `static/app.css` sont servis avec un paramètre de
   cache dérivé de leur contenu ; rien à incrémenter.

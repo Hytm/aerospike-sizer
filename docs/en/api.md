@@ -81,7 +81,7 @@ numbers from 0 to 1 (0.3 = 30 %).
   },
   "layout": { "rf": 2, "azs": 3, "racks": 3 },
   "workload": { … }, "hypotheses": { … }, "settings": { … }, "pricing": { … },
-  "network": { "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": …, "costs": { "aws": …, "gcp": …, "azure": … }, "clusters": 1, "note": "…", "warnings": [] },
+  "network": { "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": …, "costs": { "aws": …, "gcp": …, "azure": … }, "clusters": 1, "note": "…", "note_messages": [ { "code": "net.rack_aware", "text": "…", "args": { "cross_racks": 2 } }, … ], "warnings": [], "warning_messages": [] },
   "rows": [
     {
       "id": "…", "auto": true, "provider": "aws", "region": { "id": "eu-west-3", "label": "eu-west-3 · Paris" },
@@ -112,18 +112,21 @@ numbers from 0 to 1 (0.3 = 30 %).
 
 ## Messages and codes
 
-`generic.explain_messages`, `generic.check_messages`, `rows[].fit.messages` and `note_messages`
-carry the same texts as `explain`, `checks` and `notes`, as `{code, text, args, parts}`: `code` is
+`generic.explain_messages`, `generic.check_messages`, `rows[].fit.messages`, `note_messages`,
+`network.note_messages` (the sentences of the network note, which `note` joins with spaces) and
+`network.warning_messages` carry the same texts as `explain`, `checks`, `notes`, `note` and
+`warnings`, as `{code, text, args, parts}`: `code` is
 stable, `text` is the English, `args` the values quoted (numbers and strings) and `parts` the items
 the sentence lists. A code never changes meaning; a new text gets a new code. The closed list of
-the codes, their arguments and their English is recorded in decision T22 of
-[`decisions.md`](../decisions.md), and a test keeps it complete. Aerospike Wellness words them in
-French and in English.
+the codes, their arguments and their English is recorded in decisions T22 and T32 (the network
+codes `net.*` and `warn.*`) of [`decisions.md`](../decisions.md), and a test keeps it complete.
+Aerospike Wellness words the T22 codes in French and in English; the interface words every code in
+French from `static/i18n/fr.json`.
 
 The kinds of the arguments: a `resource` (`storage`, `ram`, `cpu`, `iops`); an amount of that
 resource (`demand`, `needed`, `usable`: bytes, vCPU or IOPS); `bytes`; counts (`count`, `tps`, `rf`,
-`nodes`, `racks`, …); shares, 1 for 100 % (`growth`, `fill`, `load`, `os_reserve_pct`; `found` to
-the tenth); `os_reserve_gib`; names written as is (`provider`, `region`, `region_label`,
+`nodes`, `racks`, `cross_racks`, `extra`, `regions`, `one_in`, …); shares, 1 for 100 % (`growth`,
+`fill`, `load`, `os_reserve_pct`, `share`, `hit`, `stored`, `gain`; `found` to the tenth); `os_reserve_gib`; names written as is (`provider`, `region`, `region_label`,
 `instance`, `basis`).
 
 ## Prefilling the form from the URL

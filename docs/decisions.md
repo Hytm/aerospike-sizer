@@ -1406,3 +1406,100 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   des décisions en français.
 - Les pages décrivent l'outil tel qu'il est au moment du merge : une fonctionnalité nouvelle met à
   jour la page concernée dans les deux langues, dans la même branche.
+
+## T32 — Interface en anglais par défaut, bascule en français ; notes réseau en codes
+
+- Demande de l'utilisateur (2026-12-07, suite de T31) : l'anglais reste la langue par défaut de
+  l'application, avec une bascule en français.
+- **Bascule** : un sélecteur « EN | FR » dans le bandeau. La langue est l'anglais à l'ouverture ;
+  un choix est gardé dans le navigateur (`localStorage`, clé `sizer.lang`) et `?lang=fr` dans l'URL
+  l'impose (un lien de wellness en français peut l'ajouter). `<html lang>` suit. Aucun texte ne
+  change côté serveur : l'API reste en anglais, octet pour octet.
+- **Textes de la page** : l'anglais est dans `index.html`, source unique du texte statique ; chaque
+  élément à traduire porte `data-i18n="clé"` (contenu) ou `data-i18n-title`, `data-i18n-aria-label`
+  (attributs), et `internal/web/static/i18n/fr.json` donne le français de chaque clé, balises de mise
+  en forme comprises (`span.unit`, `strong`, `output`…). Au passage en français, le script remplace
+  le contenu ; en anglais, il rétablit l'original gardé au premier passage.
+- **Textes du script** : `en.json` et `fr.json` portent, sous les mêmes clés, chaque texte que
+  `app.js` compose (badges, légendes des KPI, notes de prix, ligne d'ajout, placement, bornes…),
+  avec des `{valeurs}` ; `t(clé, valeurs)` les rend dans la langue courante.
+- **Nombres et unités** : en français, séparateur de milliers « espace », virgule décimale, « % »
+  précédé d'une espace, « 1 234 $ », octets en o, Ko, Mo, Go, To et Kio, Mio, Gio, Tio.
+- **Textes de l'API en français** : rendus depuis les messages (T22) comme wellness le fait, avec la
+  même rédaction française que son `internal/i18n` (`msg.<code>` dans `fr.json`, arguments écrits
+  selon leur nature, éléments joints par « , ») ; repli sur l'anglais du serveur pour un code sans
+  rédaction. Les notes de bornes (`clamps`) sont écrites par le script depuis `field`, `given` et
+  `used`, avec le libellé français du champ (`field.<chemin>` dans `fr.json`) ; l'anglais garde la
+  note du serveur.
+- **Notes et avertissements du réseau en codes** (T22 amendée, additif) : `network.note` était une
+  phrase composée côté serveur sans code. La réponse gagne `network.note_messages` (les phrases de
+  la note, dont `note` est le texte joint par une espace) et `network.warning_messages` (un pour
+  un avec `warnings`). Ces codes sont ceux du sizer seul : wellness ne lit pas la note réseau, sa
+  liste T50 et son test de 48 codes ne changent pas ; ils sont listés ci-dessous et non dans T22.
+  L'anglais de la note change de forme (des phrases séparées par une espace au lieu de
+  points-virgules), pas de sens ; les chiffres ne changent pas.
+- **Tests** : `TestTranslationsAreComplete` (web) vérifie que chaque clé `data-i18n*` de la page et
+  chaque clé de `en.json` sont dans `fr.json`, que chaque `t("clé")` du script est dans `en.json`,
+  que chaque code de la liste fermée a sa rédaction `msg.<code>` en français avec les mêmes
+  `{arguments}` que l'anglais, que chaque champ borné a son libellé, et qu'aucune valeur ne porte de
+  balise hors de la liste permise. `TestEveryTextHasACode` couvre les codes réseau ;
+  `TestEveryCodeIsRecordedInT22OrT32` lit les deux listes.
+- **Documentation** : `interface.md` (bascule), `api.md` (`note_messages`, `warning_messages`),
+  `development.md` (ajouter un texte) dans les deux langues ; `CLAUDE.md` dit l'anglais par défaut
+  et la bascule.
+
+### Liste des codes
+
+Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes des `count` ou des
+`share` : `cross_racks`, `extra`, `regions`, `one_in` (nombres), `share`, `hit`, `stored`, `gain`
+(parts). Phrases de la note réseau, dans l'ordre où elles peuvent se suivre, puis avertissements :
+
+- `net.single_az` (aucun argument) : « Single-AZ deployment: replicas are spread across nodes only,
+  not zones, so replication stays on the intra-zone network. Network cost is $0, but there is no
+  zone-level fault tolerance. »
+- `net.no_rack` (`share`) : « No rack-awareness: placement ignores AZ boundaries, so the
+  client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes
+  land in another AZ with probability (AZs−1)/AZs = {share}, whatever the client placement. »
+- `net.rack_aware` (`cross_racks`) : « Rack-aware: each write ships one replica to each of the
+  {cross_racks} other rack(s). »
+- `net.extra_copies` (`extra`, `share`) : « Copies beyond one per rack ({extra}) go to random nodes,
+  in another AZ {share} of the time. »
+- `net.master_local` (aucun argument) : « Active Rack pins every master on the clients' AZ, so the
+  client→master hop stays local. »
+- `net.master_active_rack` (`share`) : « Active Rack pins every master on one rack, which clients in
+  other AZs reach across AZs ({share} of writes). »
+- `net.master_hashed` (`share`) : « The master is hash-placed, so the client→master hop crosses AZs
+  for {share} of writes. »
+- `net.reads_residual` (`share`) : « Reads land on the local master; only the residual rate
+  ({share}, fallback and rebalancing) crosses AZs. »
+- `net.reads_local` (`hit`, `share`) : « Local read: a client reads the replica of its own rack when
+  one exists, which is min(1, RF/AZs) = {hit} of the time, so {share} of reads cross AZs. »
+- `net.reads_master` (`share`) : « Local read is off: reads go to the master, {share} of them in
+  another AZ. »
+- `net.replica_stored` (`stored`) : « Each replica write carries the record as stored, {stored} of
+  its size: compressed at rest, it crosses the fabric in that form. »
+- `net.replica_stored_kept` (`stored`) : « Each replica write carries the record as stored, {stored}
+  of its size: compressed at rest, it crosses the fabric in that form, which replica-write
+  compression leaves as it is. »
+- `net.replica_compression` (`gain`) : « Replica-write compression (Aerospike 8.2+) saves {gain} of
+  the bytes of each replica write; the client→master hop is not compressed. »
+- `net.xdr_mesh` (aucun argument) : « XDR volume = writes/s × size × (regions − 1): active-active
+  mesh, every region ships its writes to every other region. »
+- `net.xdr_hub` (aucun argument) : « XDR volume = writes/s × size × (regions − 1): hub and spoke, the
+  hub ships every write to each spoke and forwards a spoke's writes to the other spokes. »
+- `net.xdr_compression` (`gain`) : « XDR compression saves {gain} of that volume. »
+- `net.xdr_clusters` (`regions`) : « Compute is counted for one cluster in each of the {regions}
+  regions, each sized for the reads/s and writes/s entered (every region receives every write; enter
+  the reads one region serves if they differ); cross-AZ replication inside each region is not
+  included. »
+- `warn.single_az` (aucun argument) : « Single-AZ topology: replicas protect against a node failure
+  but not against an availability-zone outage. »
+- `warn.no_rack` (`azs`, `one_in`) : « No rack-awareness over {azs} AZs: hash placement puts every
+  copy of about one record in {one_in} in the same AZ, which an AZ outage loses. Set one rack-id per
+  AZ. »
+- `warn.active_rack_off` (`azs`, `rf`) : « Active Rack only engages when every rack holds a full copy
+  (AZ count ≤ RF, Aerospike EE 7.2+): with {azs} AZs and RF{rf} the traffic is computed without it.
+  Raise the RF to {azs} or use fewer AZs. »
+- `warn.rf_over_azs` (`rf`, `azs`) : « RF{rf} over {azs} AZs: an AZ holds two copies of some
+  records, so an AZ outage loses more than one copy. Align the AZ count with the RF, or lower the
+  RF. »

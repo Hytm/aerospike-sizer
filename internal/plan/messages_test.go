@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Hytm/aerospike-sizer/internal/catalog"
+	"github.com/Hytm/aerospike-sizer/internal/network"
 	"github.com/Hytm/aerospike-sizer/internal/sizing"
 )
 
@@ -73,6 +74,26 @@ var messageScenarios = map[string]func(*Request){
 		r.Pricing = Pricing{Basis: "reserved", Regions: map[string]string{"aws": "mars-1"}}
 	},
 	"shadow drives without a device": func(r *Request) { r.Workload.Engine, r.Workload.Shadow = sizing.Memory, true },
+	// The network note and warnings (T32).
+	"single AZ":                    func(r *Request) { r.Network.AZs = 1 },
+	"no rack-awareness":            func(r *Request) { r.Network.RackAware = false },
+	"extra copies, local read off": func(r *Request) { r.Workload.RF, r.Network.AZs, r.Network.LocalRead = 4, 2, false },
+	"active rack, clients everywhere": func(r *Request) {
+		r.Workload.RF, r.Network.ActiveRack = 3, true
+	},
+	"active rack, clients in its AZ": func(r *Request) {
+		r.Workload.RF, r.Network.ActiveRack, r.Network.ClientPlacement = 3, true, network.Single
+	},
+	"active rack not engaged":          func(r *Request) { r.Network.ActiveRack = true },
+	"replica writes stored compressed": func(r *Request) { r.Hypotheses.Compression = 0.5 },
+	"replica writes stored compressed, wire compression": func(r *Request) {
+		r.Hypotheses.Compression, r.Network.ReplicationCompression = 0.5, true
+	},
+	"replica writes wire compressed": func(r *Request) { r.Network.ReplicationCompression = true },
+	"xdr mesh":                       func(r *Request) { r.Network.Mode = network.MultiRegion },
+	"xdr hub without compression": func(r *Request) {
+		r.Network.Mode, r.Network.XDRTopology, r.Network.XDRCompression = network.MultiRegion, network.Hub, false
+	},
 }
 
 // Every text of the answer comes with its message, one for one: a text emitted without a code
@@ -106,6 +127,12 @@ func TestEveryTextHasACode(t *testing.T) {
 		check(name+": explanation", g.ExplainMessages)
 		aligned(name+": generic checks", g.Checks, g.CheckMessages)
 		aligned(name+": notes", resp.Notes, resp.NoteMessages)
+		n := resp.Network
+		if n.Note != strings.Join(sizing.Texts(n.NoteMessages), " ") || len(n.NoteMessages) == 0 {
+			t.Errorf("%s: network note %q, messages %q", name, n.Note, sizing.Texts(n.NoteMessages))
+		}
+		check(name+": network note", n.NoteMessages)
+		aligned(name+": network warnings", n.Warnings, n.WarningMessages)
 		for i := range resp.Rows {
 			resp.Rows[i].each(func(row *Row) { aligned(name+": "+row.ID, row.Fit.Checks, row.Fit.Messages) })
 		}

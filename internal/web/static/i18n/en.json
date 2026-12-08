@@ -1,5 +1,5 @@
 {
-  "failure": "The sizer service did not answer: {error}",
+  "failure": "The request to the sizer failed: {error}",
   "binding.storage": "Storage-bound",
   "binding.ram": "RAM-bound",
   "binding.cpu": "CPU-bound",
@@ -57,7 +57,7 @@
   "badge.lowest": "lowest cost",
   "badge.lowest.title": "Lowest monthly cost among the configurations that fit comfortably",
   "badge.recommended": "recommended",
-  "badge.recommended.title": "Lowest reference price on the selected basis among the types its region offers, plus 2 % per node, every load under 85 %; follows the form",
+  "badge.recommended.title": "Lowest reference price on the selected basis among the types its region offers, plus 2% per node, every load under 85%; follows the form",
   "badge.alt": "comfortable alternative",
   "badge.alt.title": "Cheapest instance type that fits comfortably with as many nodes",
   "badge.dense": "{n} per rack",
@@ -91,7 +91,7 @@
   "row.year": "{cost}/year",
   "row.remove": "Remove",
   "row.shadow": "shadow {cost} · {volumes}×{gib} GiB {label}",
-  "row.shadow.title": "One {label} volume per drive, in whole GiB, at least as large as the drive, at the US East reference price of ${price} per GiB-month read on {date}; the baseline performance it includes ({iops} IOPS, {mbps} MB/s) is not exceeded",
+  "row.shadow.title": "One {label} volume per drive, in whole GiB, at least as large as the drive, at the US East reference price of ${price} per GiB-month read on {date}; the baseline performance it includes ({iops} IOPS, {mbps} MB/s) is taken to cover the writes the drive mirrors, and is not checked against the workload",
   "draft.ok": "{n} × {type}: the fewest nodes of this type that keep every load under {pct}.",
   "draft.holds": "{n} × {type}: the fewest nodes of this type that hold the ceilings; no count keeps every load under {pct}.",
   "draft.none": "No node count of {type} suits this workload; the count of the generic node stands.",
@@ -111,7 +111,8 @@
   "prices.and": " and ",
   "prices.shadow": " Shadow volumes: US East reference prices per GiB-month read on {date} ({list}), whatever the region.",
   "prices.shadow.item": "{provider} {label} ${price}",
-  "rates.az": "Rates are the fully-loaded cost per GB moved between the AZs of a region: AWS bills both directions ($0.01/GB each way, 0.02), Google Cloud egress only ($0.01 per GiB, entered here per GB), Azure nothing since May 2024 (0). Read on {date}; check the current billing of your provider.",
+  "rates.az": "Rates are the fully loaded cost per GB moved between the AZs of a region: AWS bills both directions ($0.01/GB each way, 0.02), Google Cloud egress only ($0.01 per GiB, entered here per GB), Azure nothing since May 2024 (0). Read on {date}; check the current billing of your provider.",
   "rates.region": "Rates are the cost per GB shipped between regions, billed on egress by every provider: 0.02 per GB (AWS, Azure) or per GiB (Google Cloud) between two regions of the same continent, more for other pairs. Read on {date}; check the current billing of your provider.",
-  "clamp.note": "{label}: {given} is outside the bounds of the sizer: sized with {used}."
+  "clamp.above": "{label}: {given} is above {used}, the most the sizer accepts: sized with {used}.",
+  "clamp.below": "{label}: {given} is below {used}, the least the sizer accepts: sized with {used}."
 }

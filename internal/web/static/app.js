@@ -131,7 +131,8 @@
   function si(b) { return scaled(b, 1000, UNITS[lang].si); }
   function iec(b) { return scaled(b, 1024, UNITS[lang].iec); }
   function count(n) { return num(Math.round(n), 0); }
-  function plain(v) { return v.toLocaleString(LANGS[lang], { useGrouping: false, maximumFractionDigits: 2 }); } // a figure as given: 402.65, 0.08
+  // plain writes a figure as given, to two decimals at most unless told otherwise: 3,750, 402.65, 0.0803.
+  function plain(v, decimals) { return v.toLocaleString(LANGS[lang], { maximumFractionDigits: decimals || 2 }); }
   function usd(n) { return lang === "fr" ? count(n) + " $" : "$" + count(n); }
   function usdExact(n, decimals) { return lang === "fr" ? num(n, decimals) + " $" : "$" + num(n, decimals); }
   function pctText(s) { return lang === "fr" ? s + " %" : s + "%"; }
@@ -160,7 +161,7 @@
     var v = m.args[name];
     switch (KINDS[name]) {
       case "resource": return t("msg.resource." + v);
-      case "amount": return amount(m.args.resource, v);
+      case "amount": return amount(m.args.resource, v) + (m.args.resource === "iops" ? " IOPS" : ""); // as the server's English names them
       case "bytes": return ON_DRIVES[m.code] ? si(v) : iec(v);
       case "count": return count(v);
       case "share": return pct(v);
@@ -194,9 +195,29 @@
     return lang === "en" || !messages || !messages.length ? english : messages.map(words).join(" ");
   }
 
+  // CLAMP_UNITS are the units of the fields a note of bounds quotes, as the server's note writes
+  // them (plan.inputs): bytes, GiB, TB, a multiplier. A share takes its percent from the scale of
+  // its field, a rate its $ per GB from its path.
+  var CLAMP_UNITS = {
+    "workload.object_size": "b", "hypotheses.index_bytes": "b", "hypotheses.record_overhead": "b",
+    "hypotheses.sprig_ram_bytes": "b", "hypotheses.sindex_entry_bytes": "b",
+    "node.ram_gib": "gib", "hypotheses.os_reserve_gib": "gib", "node.storage_tb": "tb",
+    "hypotheses.defrag_mult": "x", "hypotheses.sindex_sparseness": "x"
+  };
+  function clampUnit(field) {
+    switch (/^network\.(rates|region_rates)\./.test(field) ? "rate" : CLAMP_UNITS[field]) {
+      case "b": return " " + UNITS[lang].si[0];
+      case "gib": return " " + UNITS[lang].iec[3];
+      case "tb": return " " + UNITS[lang].si[4];
+      case "x": return "×";
+      case "rate": return " $/" + UNITS[lang].si[3];
+      default: return "";
+    }
+  }
+
   // clampText words the note of an input the server moved into its bounds: the server's in
-  // English; in French, the field as the page labels it, the value given and the value used, in
-  // the unit of the field.
+  // English; in French, the field as the page labels it, the value given and the bound it passed,
+  // above or below, in the unit of the field.
   function clampText(c) {
     if (lang === "en") return c.note;
     var label = dict.fr["field." + c.field];
@@ -207,9 +228,9 @@
     var input = document.querySelector('[data-path="' + c.field + '"]'), scale = input ? scaleOf(input) : 1;
     var write = function (v) {
       var shown = v * scale, text = num(shown, 3).replace(/([.,]\d*?)0+$/, "$1").replace(/[.,]$/, "");
-      return scale === 100 ? pctText(text) : text;
+      return scale === 100 ? pctText(text) : text + clampUnit(c.field);
     };
-    return t("clamp.note", { label: label, given: write(c.given), used: write(c.used) });
+    return t(c.used < c.given ? "clamp.above" : "clamp.below", { label: label, given: write(c.given), used: write(c.used) });
   }
 
   function showFailure(err) {
@@ -666,7 +687,7 @@
       return "<span>" + label + "</span>" + gauge(u, h[res.ceiling], row.fit.load[res.key]) + '<span class="pct">' + pct(u) + "</span>";
     }).join("");
     var c = row.cost, sh = row.shadow;
-    var shadow = sh ? '<div class="small muted" title="' + esc(t("row.shadow.title", { label: sh.label, price: plain(sh.gib_month), date: sh.as_of, iops: count(sh.iops), mbps: sh.mbps })) + '">' +
+    var shadow = sh ? '<div class="small muted" title="' + esc(t("row.shadow.title", { label: sh.label, price: plain(sh.gib_month, 4), date: sh.as_of, iops: count(sh.iops), mbps: sh.mbps })) + '">' +
       esc(t("row.shadow", { cost: usd(c.shadow), volumes: sh.volumes, gib: count(sh.gib / sh.volumes), label: sh.label })) + "</div>" : "";
     return '<tr class="' + (kind ? "alt" : "") + (isBest ? " choice" : "") + '">' +
       "<td><strong>" + esc(i.name) + "</strong>" + tags +
@@ -931,7 +952,7 @@
       note = !live.length ? t("prices.offline", { reference: reference }) : t("prices.live", { live: live.join(t("prices.and")), reference: reference });
     }
     if (shadow) {
-      note += t("prices.shadow", { date: shadowAsOf, list: providers.map(function (p) { return t("prices.shadow.item", { provider: p.label, label: p.shadow.label, price: plain(p.shadow.gib_month) }); }).join(", ") });
+      note += t("prices.shadow", { date: shadowAsOf, list: providers.map(function (p) { return t("prices.shadow.item", { provider: p.label, label: p.shadow.label, price: plain(p.shadow.gib_month, 4) }); }).join(", ") });
     }
     return note;
   }

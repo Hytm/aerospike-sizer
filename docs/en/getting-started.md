@@ -37,7 +37,8 @@ Run it again after every change: the new version takes over without downtime (se
 make status
 ```
 
-prints the state of both instances. `./bin/sizer uninstall` removes the agents.
+prints the state of both instances. `./bin/sizer uninstall` stops both instances and removes the
+agents; the binaries and the logs stay.
 
 ## Commands
 
@@ -55,7 +56,7 @@ prints the state of both instances. `./bin/sizer uninstall` removes the agents.
 | --- | --- | --- |
 | `SIZER_ADDR` | Listen address | `127.0.0.1:7310` |
 | `SIZER_STATE` | Service state: one copy of the binary per instance | `~/Library/Application Support/sizer` |
-| `SIZER_OFFLINE` | `1`: reference prices only, no live price lookup | unset |
+| `SIZER_OFFLINE` | `1`: reference prices only, no live price lookup (any other value is ignored) | unset |
 | `SIZER_SHARED_PORTS` | `1`: `SO_REUSEPORT` on the listener, set by the launchd plist only | unset |
 
 `make deploy` passes `SIZER_OFFLINE` through to the service when it is set in the environment.
@@ -74,16 +75,18 @@ Nothing else is written: the sizer is a calculator. No scenario is saved, no req
 
 Two launchd agents, `fr.sizer.app.a` and `fr.sizer.app.b`, share the port; only one is in service
 at a time. `sizer deploy` installs the new binary in the free instance and starts it on the same
-port (`SO_REUSEPORT`, enabled by `SIZER_SHARED_PORTS=1` in the plist). Once `/health` answers with
-the PID and the version of the new instance, the old one receives `SIGTERM`, stops accepting
-connections, finishes the requests in flight (20 seconds at most) and exits without being restarted.
-If the new instance does not answer, it is removed and the old one stays in service.
+port (`SO_REUSEPORT`, enabled by `SIZER_SHARED_PORTS=1` in the plist). Once `/health` answers from
+the new instance (its `slot`, under another PID than the old one's), the old one receives `SIGTERM`,
+stops accepting connections, finishes the requests in flight (20 seconds at most) and exits without
+being restarted. If the new instance does not answer within 30 seconds, it is removed and the old
+one stays in service.
 
 ## What the server exposes
 
 - `GET /` is the interface; `GET /static/…` its assets.
 - `GET /health` reports `{"status":"ok","pid":…,"version":…,"slot":…}`.
-- `GET /api/defaults` and `POST /api/plan` are the API the interface uses; see [The API](api.md).
+- `GET /api/defaults`, `POST /api/plan` and `POST /api/refresh` are the API the interface uses; see
+  [The API](api.md).
 
 The server answers requests for the loopback names (`localhost`, `127.0.0.1`, `::1`) and for the
 host of `SIZER_ADDR` only, so that a page on another domain whose DNS record points at

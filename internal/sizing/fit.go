@@ -103,15 +103,6 @@ func (f Fit) Remarks() []Message {
 	return out
 }
 
-// MaxLoad returns the highest load of the fit.
-func (f Fit) MaxLoad() float64 {
-	m := 0.0
-	for _, v := range f.Load {
-		m = max(m, v)
-	}
-	return m
-}
-
 // Option is a configuration of one instance type.
 type Option struct {
 	Instance catalog.Instance `json:"instance"`

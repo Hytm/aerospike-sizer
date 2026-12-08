@@ -3,8 +3,8 @@
 *[English](../en/cost-comparison.md) · Français* · [Index de la documentation](README.md)
 
 La comparaison liste, pour chaque fournisseur, la configuration que le sizer recommande pour la
-charge, puis les configurations ajoutées. Chacune est dimensionnée avec le modèle du
-[modèle de dimensionnement](sizing-model.md), notée et tarifée. Le plan vit dans `internal/plan`,
+charge, puis les configurations ajoutées. Chacune est dimensionnée selon
+[le modèle de dimensionnement](sizing-model.md), notée et tarifée. Le plan vit dans `internal/plan`,
 les prix dans `internal/pricing`, le catalogue dans `internal/catalog`.
 
 ## Le catalogue
@@ -25,8 +25,8 @@ ses prix de référence. Les types Arm (i8g, im4gn, C4A) sont marqués arm64.
 ## La recommandation
 
 Pour chaque fournisseur, parmi les types offerts dans la région choisie sous **Prices**, la
-recommandation est la configuration confortable (chaque charge sous 85 % de son plafond ; à défaut,
-une qui tient) de plus petit score :
+recommandation est la configuration confortable (chaque charge à 85 % de son plafond ou moins ; à
+défaut, une qui tient) de plus petit score :
 
 ```
 score = prix de référence sur la base choisie × nœuds × (1 + nœuds ÷ 50)
@@ -91,7 +91,8 @@ AWS, Hyperdisk Balanced chez Google Cloud, Premium SSD v2 chez Azure. Le volume 
 capacité au prix de référence US East du fournisseur par Gio-mois (0,08, 0,09 et 0,0803, relevés le
 2026-11-24) et ajouté au prix du nœud dans le score de la recommandation, si bien qu'un type ayant
 plus de NVMe que la charge n'en demande perd face à un plus sobre. La performance de base que ces
-volumes incluent (3 000 IOPS, 125 Mo/s par volume) couvre les écritures qu'un disque reflète ; la
+volumes incluent (3 000 IOPS et 125 Mo/s par volume ; 140 Mio/s pour Hyperdisk Balanced) est
+supposée couvrir les écritures qu'un disque reflète, sans être vérifiée contre la charge ; la
 performance provisionnée au-delà n'est pas tarifée. Aucun nombre de nœuds ne change. Sans disque
 (moteur mémoire non persisté), l'option s'éteint, avec une note.
 

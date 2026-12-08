@@ -63,7 +63,7 @@
           </div>
           <div class="fields two" data-when="mixed">
             <label class="f"><span class="t" data-i18n="workload.reads_from_device">Reads from device <span class="unit">% of the reads, the others served from memory</span></span><input type="number" data-path="workload.reads_from_device" data-scale="100" min="0" max="100" step="0.1"></label>
-            <label class="f"><span class="t" data-i18n="workload.writes_to_device">Writes to device <span class="unit">% of the writes, those of the namespaces kept in memory only write no block</span></span><input type="number" data-path="workload.writes_to_device" data-scale="100" min="0" max="100" step="0.1"></label>
+            <label class="f"><span class="t" data-i18n="workload.writes_to_device">Writes to device <span class="unit">% of the writes; those of memory-only namespaces write no block</span></span><input type="number" data-path="workload.writes_to_device" data-scale="100" min="0" max="100" step="0.1"></label>
           </div>
           <p class="small muted" data-when="mixed"><span data-i18n="workload.mixed">Mixed placement: namespaces keep their records in memory, on a device or both, a record possibly in both. The bytes in memory are planned there at the storage fill, those on a device on NVMe; only the reads from device read record blocks, and only the writes to device write them.</span> <button class="btn" type="button" id="unmix" data-i18n="workload.unmix">Place by the engine</button></p>
           <label class="check" data-when="onDevice"><input type="checkbox" data-path="workload.shadow"> <span data-i18n="workload.shadow">Shadow drives <span class="muted small">each NVMe drive mirrored to a persistent network volume of its size, priced with the node</span></span></label>
@@ -81,7 +81,7 @@
 
       <section class="panel" id="compression">
         <h3><span data-i18n="compression">Compression <span class="unit">Enterprise</span></span> <button class="help-of" type="button" data-help-of="compression" title="Help on this panel" aria-label="Help on this panel" data-i18n-title="help.of" data-i18n-aria-label="help.of">?</button></h3>
-        <p class="small muted" data-i18n="compression.intro">Each compression saves a share of the bytes it applies to, 30 to 60 % as measured on comparable data (lz4 saves the least, zstd the most). Records compressed at rest weigh less on storage, in memory, on the device IO and on the replica writes between nodes, which carry them as stored.</p>
+        <p class="small muted" data-i18n="compression.intro">Each compression saves a share of the bytes it applies to, 30 to 60% as measured on comparable data (lz4 saves the least, zstd the most). Records compressed at rest weigh less on storage, in memory, on the device IO and on the replica writes between nodes, which carry them as stored.</p>
         <label class="check"><input type="checkbox" id="storageCompression"> <span data-i18n="compression.storage">Storage compression <span class="muted small">lz4, snappy or zstd; on device and in memory (7.0+)</span></span></label>
         <div class="slider" data-when="storageCompression">
           <label class="f"><span class="t" data-i18n="compression.storage.saves">Saves <output>50%</output> of the record bytes</span><input type="range" data-path="hypotheses.compression" data-saved data-scale="100" min="30" max="60" step="1" value="50" aria-label="Storage compression, share of the bytes saved" data-i18n-aria-label="compression.storage.aria"></label>
@@ -97,7 +97,7 @@
           <label class="f"><span class="t" data-i18n="compression.xdr.saves">Saves <output>50%</output> of the XDR volume</span><input type="range" data-path="network.compression_gain" data-scale="100" min="30" max="60" step="1" value="50" aria-label="XDR compression, share of the bytes saved" data-i18n-aria-label="compression.xdr.aria"></label>
           <div class="ends small muted"><span>30%</span><span>60%</span></div>
         </div>
-        <p class="small muted" data-i18n="compression.transient">Migration and SMD sync compression (8.2+) only move transient traffic, which this estimate does not include.</p>
+        <p class="small muted" data-i18n="compression.transient">Migration and SMD sync compression (8.2+) only apply to transient traffic, which this estimate does not include.</p>
       </section>
 
       <section class="panel">
@@ -157,12 +157,12 @@
         <div class="grid k4" id="kpis"></div>
         <h3><span data-i18n="placement">Placement</span> <button class="help-of" type="button" data-help-of="placement" title="Help on this panel" aria-label="Help on this panel" data-i18n-title="help.of" data-i18n-aria-label="help.of">?</button></h3>
         <div class="racks" id="racks"></div>
-        <p class="small muted formula" data-i18n="formula">Records = (size + overhead) × records × RF × (1 + growth) × compression × (1 + write-block overhead), on device or in memory (7.0+ write blocks); the RAM ceiling of a memory namespace is the weighted harmonic mean of the RAM fill (indexes) and the storage fill (records). Primary index in RAM = 64 B per copy; on flash, 4 KiB sprigs holding 64 entries at the fill share (partition-tree-sprigs rounded up to a power of two between 256 and 256M, × 4096 partitions × RF, plus 5 B of roots per sprig), with 10 B of RAM each. Secondary indexes = entries × 14 B × sparseness × RF; set indexes = 16 B per copy. CPU = (reads/s + writes/s) × (1 + growth) ÷ transactions per vCPU. Device IOPS, in 4 KiB blocks = [writes/s × RF × stored size ÷ 4 KiB × defrag whenever records reach a device (they fill 8 MiB write blocks: the device writes their bytes) + reads/s × reads that find a record × (1 − cache hit) × ⌈stored size ÷ 4 KiB⌉ with the device engine, when there are records of some bytes (the blocks a record spans; a read that finds nothing stops at the primary index, though it costs CPU and network like any read), plus one flash index read per read and a read and a write per replica write with the index on flash] × (1 + growth), where stored size = (size + overhead) × compression; counted in 4 KiB blocks, they bound the device bandwidth too. Growth applies to the records and to the throughput alike, replication traffic included. Nodes per resource = demand ÷ what a node offers at its ceiling on the nodes left after the planned loss, plus the lost nodes, never fewer than RF+1, rounded up so that every rack holds as many nodes.</p>
+        <p class="small muted formula" data-i18n="formula">Records = (size + overhead) × records × RF × (1 + growth) × compression × (1 + write-block overhead), on device or in memory (7.0+ write blocks); the RAM ceiling of a memory namespace is the weighted harmonic mean of the RAM fill (indexes) and the storage fill (records). Primary index in RAM = 64 B per copy; on flash, 4 KiB sprigs holding 64 entries at the fill share (partition-tree-sprigs rounded up to a power of two between 256 and 256M, × 4096 partitions × RF, plus 5 B of roots per sprig), with 10 B of RAM each. Secondary indexes = entries per record × records × 14 B × sparseness × RF; set indexes = 16 B per copy. CPU = (reads/s + writes/s) × (1 + growth) ÷ transactions per vCPU. Device IOPS, in 4 KiB blocks = [writes/s × RF × stored size ÷ 4 KiB × defrag whenever records reach a device (they fill 8 MiB write blocks: the device writes their bytes) + reads/s × reads that find a record × (1 − cache hit) × ⌈stored size ÷ 4 KiB⌉ with the device engine, when there are records of some bytes (the blocks a record spans; a read that finds nothing stops at the primary index, though it costs CPU and network like any read), plus one flash index read per read and a read and a write per copy written (RF per write) with the index on flash] × (1 + growth), where stored size = (size + overhead) × compression; counted in 4 KiB blocks, they bound the device bandwidth too. Growth applies to the records and to the throughput alike, replication traffic included. Nodes per resource = demand ÷ what a node offers at its ceiling on the nodes left after the planned loss, plus the lost nodes, never fewer than RF+1, rounded up so that every rack holds as many nodes.</p>
       </section>
 
       <section class="panel" id="network">
         <h3><span data-i18n="network">Network &amp; replication</span> <button class="help-of" type="button" data-help-of="network" title="Help on this panel" aria-label="Help on this panel" data-i18n-title="help.of" data-i18n-aria-label="help.of">?</button></h3>
-        <p class="small muted" data-i18n="network.intro">Traffic replication generates across billing boundaries, on the reads and writes at the planning horizon (growth included): between the AZs of one region, or between regions through XDR. The compressions apply as set in the Compression panel.</p>
+        <p class="small muted" data-i18n="network.intro">Traffic that replication generates across billing boundaries, on the reads and writes at the planning horizon (growth included): between the AZs of one region, or between regions through XDR. The compressions apply as set in the Compression panel.</p>
         <div class="seg wide" role="group" aria-label="Deployment" data-i18n-aria-label="network.mode" data-path="network.mode"><button type="button" data-v="az" data-i18n="network.mode.az">Single region · multi-AZ</button><button type="button" data-v="region" data-i18n="network.mode.region">Multi-region · XDR</button></div>
         <div class="netfields" data-when="az">
           <div class="f"><span data-i18n="network.azs">Availability zones</span>
@@ -195,36 +195,36 @@
         <p class="small muted" id="ratesNote"></p>
       </section>
 
-    <section class="panel" id="compare">
-      <h3><span data-i18n="compare">Cost comparison</span> <button class="help-of" type="button" data-help-of="compare" title="Help on this panel" aria-label="Help on this panel" data-i18n-title="help.of" data-i18n-aria-label="help.of">?</button></h3>
-      <p class="small muted" data-i18n="compare.intro">Each provider's recommended configuration for the workload, which follows the form: among the instance types offered in the region chosen below, the one with the lowest reference price on the basis chosen below, plus 2 % per node so that dozens of small nodes do not win over a sensible cluster, at the node count that keeps every load under 85 % of the usable capacity (the rule Aerospike Wellness applies too); then the configurations you add. arm64 marks the types with Arm processors (AWS Graviton, Google Axion). A configuration that is tight or short gets, when one exists, the cheapest instance type that fits comfortably with as many nodes. <strong>Nodes per rack:</strong> Aerospike recommends at least 2 nodes in every rack, ideally 3, so that losing a node takes a smaller share of the cluster and rolling restarts stay light; a configuration that holds fewer is remarked on, and a recommendation that holds fewer gets a second option sized by the same rule with at least 3 per rack (more, smaller nodes), the recommendation itself staying the best score. Changing the nodes of a recommendation keeps it as entered. With <strong>shadow drives</strong> (Workload), each NVMe drive of a node is mirrored to a persistent network volume at least as large (Aerospike's shadow device: EBS gp3, Hyperdisk Balanced or Premium SSD v2), priced on its capacity at the provider's US East reference rate and added to the node's price in the recommendation: a type with more NVMe than the workload needs then loses to a leaner one. The baseline performance those volumes include (3,000 IOPS, 125 MB/s per volume) covers the writes a drive mirrors; performance provisioned beyond it is not priced. Node counts never change.</p>
-      <div class="pricing" id="pricing">
-        <div class="f"><span data-i18n="compare.prices">Prices</span>
-          <div class="seg" role="group" aria-label="Pricing basis" data-i18n-aria-label="compare.basis" data-path="pricing.basis"><button type="button" data-v="on_demand" data-i18n="compare.basis.on_demand">On demand</button><button type="button" data-v="commitment_1y" data-i18n="compare.basis.commitment_1y">1-year commitment</button></div>
+      <section class="panel" id="compare">
+        <h3><span data-i18n="compare">Cost comparison</span> <button class="help-of" type="button" data-help-of="compare" title="Help on this panel" aria-label="Help on this panel" data-i18n-title="help.of" data-i18n-aria-label="help.of">?</button></h3>
+        <p class="small muted" data-i18n="compare.intro">Each provider's recommended configuration for the workload, which follows the form: among the instance types offered in the region chosen below, the one with the lowest reference price on the basis chosen below, plus 2% per node so that dozens of small nodes do not win over a sensible cluster, at the node count that keeps every load under 85% of the usable capacity (the rule Aerospike Wellness applies too); then the configurations you add. arm64 marks the types with Arm processors (AWS Graviton, Google Axion). A configuration that is tight or insufficient gets, when one exists, the cheapest instance type that fits comfortably with as many nodes. <strong>Nodes per rack:</strong> Aerospike recommends at least 2 nodes in every rack, ideally 3, so that losing a node takes a smaller share of the cluster and rolling restarts stay light; a configuration that holds fewer is remarked on, and a recommendation that holds fewer gets a second option sized by the same rule with at least 3 per rack (more, smaller nodes), the recommendation itself staying the best score. Changing the nodes of a recommendation keeps it as entered. With <strong>shadow drives</strong> (Workload), each NVMe drive of a node is mirrored to a persistent network volume at least as large (Aerospike's shadow device: EBS gp3, Hyperdisk Balanced or Premium SSD v2), priced on its capacity at the provider's US East reference rate and added to the node's price in the recommendation: a type with more NVMe than the workload needs then loses to a leaner one. The baseline performance those volumes include (3,000 IOPS and 125 MB/s per volume, 140 MiB/s for Hyperdisk Balanced) covers the writes a drive mirrors; performance provisioned beyond it is not priced. Node counts never change.</p>
+        <div class="pricing" id="pricing">
+          <div class="f"><span data-i18n="compare.prices">Prices</span>
+            <div class="seg" role="group" aria-label="Pricing basis" data-i18n-aria-label="compare.basis" data-path="pricing.basis"><button type="button" data-v="on_demand" data-i18n="compare.basis.on_demand">On demand</button><button type="button" data-v="commitment_1y" data-i18n="compare.basis.commitment_1y">1-year commitment</button></div>
+          </div>
         </div>
-      </div>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th data-i18n="compare.th.configuration">Configuration</th><th class="num" data-i18n="compare.th.nodes">Nodes</th><th data-i18n="compare.th.fit">Fit</th><th><span data-i18n="compare.th.usage">Usage at peak</span><div class="small muted" id="ceilingsHead"></div></th><th class="num"><span data-i18n="compare.th.price">Price</span><div class="small muted" data-i18n="compare.th.price.unit">$/node/hour</div></th><th class="num"><span data-i18n="compare.th.cost">Cost</span><div class="small muted" data-i18n="compare.th.cost.unit">$/month</div></th><th></th></tr></thead>
-          <tbody id="rows"></tbody>
-          <tfoot>
-            <tr class="add">
-              <td colspan="7">
-                <div class="addrow">
-                  <label class="f"><span class="t" data-i18n="compare.add.provider">Provider</span><select id="addProvider"></select></label>
-                  <label class="f"><span class="t" data-i18n="compare.add.region">Region</span><select id="addRegion"></select></label>
-                  <label class="f"><span class="t" data-i18n="compare.add.instance">Instance type</span><select id="addInstance"></select></label>
-                  <label class="f"><span class="t" data-i18n="compare.add.nodes">Nodes</span><input type="number" id="addNodes" min="1" step="1"></label>
-                  <button class="btn primary" type="button" id="addRow" data-i18n="compare.add">Add</button>
-                </div>
-                <p class="small muted" id="addNodesHint"></p>
-              </td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <div id="notes"></div>
-    </section>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th data-i18n="compare.th.configuration">Configuration</th><th class="num" data-i18n="compare.th.nodes">Nodes</th><th data-i18n="compare.th.fit">Fit</th><th><span data-i18n="compare.th.usage">Usage at peak</span><div class="small muted" id="ceilingsHead"></div></th><th class="num"><span data-i18n="compare.th.price">Price</span><div class="small muted" data-i18n="compare.th.price.unit">$/node/hour</div></th><th class="num"><span data-i18n="compare.th.cost">Cost</span><div class="small muted" data-i18n="compare.th.cost.unit">$/month</div></th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+            <tfoot>
+              <tr class="add">
+                <td colspan="7">
+                  <div class="addrow">
+                    <label class="f"><span class="t" data-i18n="compare.add.provider">Provider</span><select id="addProvider"></select></label>
+                    <label class="f"><span class="t" data-i18n="compare.add.region">Region</span><select id="addRegion"></select></label>
+                    <label class="f"><span class="t" data-i18n="compare.add.instance">Instance type</span><select id="addInstance"></select></label>
+                    <label class="f"><span class="t" data-i18n="compare.add.nodes">Nodes</span><input type="number" id="addNodes" min="1" step="1"></label>
+                    <button class="btn primary" type="button" id="addRow" data-i18n="compare.add">Add</button>
+                  </div>
+                  <p class="small muted" id="addNodesHint"></p>
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+        <div id="notes"></div>
+      </section>
     </div>
   </div>
 </main>

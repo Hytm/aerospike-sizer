@@ -15,17 +15,17 @@
 </section>
 <section data-section="compression">
 <h3>Compression</h3>
-<p>Each compression saves a share of the bytes it applies to, 30 to 60 % on comparable data; the slider sets the share. Storage compression lightens storage, memory, device IO and the replica writes between nodes. Replica-write compression (8.2+) applies to the replica writes that cross availability zones, XDR compression to the records shipped between regions.</p>
+<p>Each compression saves a share of the bytes it applies to, 30 to 60% on comparable data; the slider sets the share. Storage compression lightens storage, memory, device IO and the replica writes between nodes. Replica-write compression (8.2+) applies to the replica writes that cross availability zones, XDR compression to the records shipped between regions. The replica-write option shows in a multi-AZ deployment, the XDR one in a multi-region deployment.</p>
 </section>
 <section data-section="hypotheses">
 <h3>Hypotheses</h3>
-<p>The ceilings are the highest share of each resource a node may use at peak: storage fill, RAM fill after the OS reserve, CPU and IO. The cluster keeps them after the loss you choose: nothing, one node or one rack. Under <strong>Growth, index, overheads, cache</strong>: the growth applied to the records and the throughput, the index bytes, the write-block overhead, the defrag multiplier, the reads a cache serves, the record overhead and the all-flash and secondary index parameters.</p>
+<p>The ceilings are the highest share of each resource a node may use at peak: storage fill, RAM fill after the OS reserve, CPU and IO. The CPU is counted at the <strong>transactions per second a vCPU serves</strong> (15,000 by default). The cluster keeps them after the loss you choose: nothing, one node or one rack. Under <strong>Growth, index, overheads, cache</strong>: the growth applied to the records and the throughput, the index bytes, the write-block overhead, the defrag multiplier, the reads a cache serves, the record overhead and the all-flash and secondary index parameters.</p>
 <p>The <strong>what-if</strong> badge shows while the hypotheses differ from the defaults; <strong>Default hypotheses</strong> restores them.</p>
 </section>
 <section data-section="nodes">
 <h3>Nodes and generic node</h3>
 <p>The large figure is the number of nodes of the <strong>generic node</strong> whose shape sits under it (vCPU, RAM, raw NVMe, sustained IOPS). The badge names what drives it: storage, RAM, CPU, IOPS, the topology floor (RF+1) or the rack balance; the explanation details the demand, what a node offers at its ceiling and the loss planned for.</p>
-<p>One card per resource gives the demand and its parts, the nodes it needs, what a node offers and a gauge of the usage at peak with every node up, the ceiling marked on it. <strong>Recommended per provider</strong> recalls the configuration the cost comparison recommends to each provider.</p>
+<p>One card per resource gives the demand and its parts, the nodes it needs, what a node offers and a gauge of the usage at peak with every node up, the ceiling marked on it. <strong>Recommended per provider</strong> recalls the configuration the cost comparison recommends for each provider.</p>
 </section>
 <section data-section="placement">
 <h3>Placement</h3>
@@ -33,7 +33,7 @@
 </section>
 <section data-section="network">
 <h3>Network &amp; replication</h3>
-<p>The traffic replication generates across billing boundaries, and its monthly cost per provider at the editable rate per GB.</p>
+<p>The traffic that replication generates across billing boundaries, and its monthly cost per provider at the editable rate per GB.</p>
 <ul>
 <li><strong>Single region · multi-AZ</strong>: the availability zones, rack-awareness (one rack ID per AZ), Active Rack (EE 7.2+, engages when AZs ≤ RF), Local read, the client placement and the residual cross-AZ reads.</li>
 <li><strong>Multi-region · XDR</strong>: the regions and the topology, active-active mesh or hub and spoke; the compute is counted for one cluster per region.</li>
@@ -42,17 +42,17 @@
 </section>
 <section data-section="compare">
 <h3>Cost comparison</h3>
-<p>The recommended configuration of each provider, in the region chosen for it, on the pricing basis chosen: on demand (AWS and Azure read live, reference otherwise) or a 1-year commitment (reference prices). The rule: among the instance types offered in the region, the lowest reference price plus 2 % per node, at the node count that keeps every load under 85 % of the usable capacity.</p>
+<p>The recommended configuration of each provider, in the region chosen for it, on the pricing basis chosen: on demand (AWS and Azure read live when the server looks prices up, reference otherwise) or a 1-year commitment (reference prices). The rule: among the instance types offered in the region, the lowest reference price plus 2% per node, at the node count that keeps every load under 85% of the usable capacity.</p>
 <ul>
-<li>Each row shows the type, its shape and region, its <strong>Nodes</strong> (editable: an edited recommendation becomes a configuration of its own), its fit and remarks, its usage gauges, its price with its source (live, reference, or a spinner while it is looked up) and its monthly cost: compute, shadow volumes, network, per year.</li>
-<li>Badges: <strong>recommended</strong>, <strong>comfortable alternative</strong> (the cheapest type that fits with as many nodes, under a tight or short row), <strong>N per rack</strong> (a denser option with at least 3 nodes per rack) and <strong>lowest cost</strong>.</li>
+<li>Each row shows the type, its shape and region, its <strong>Nodes</strong> (editable: an edited recommendation becomes a configuration of its own), its fit and remarks, its usage gauges, its price with its source (live, reference, or a spinner while it is looked up) and its monthly cost: compute, shadow volumes, network, per year. <strong>↻</strong> looks a live price up again and <strong>✕</strong> removes the row, a recommendation included.</li>
+<li>Badges: <strong>recommended</strong>, <strong>comfortable alternative</strong> (the cheapest type that fits with as many nodes, under a tight or insufficient row), <strong>N per rack</strong> (a denser option with at least 3 nodes per rack) and <strong>lowest cost</strong>.</li>
 <li>The <strong>add row</strong> composes a configuration; the sizer proposes the fewest nodes of the chosen type that fit comfortably.</li>
 </ul>
 </section>
 <section data-section="more">
 <h3>Good to know</h3>
 <ul>
-<li>A link can prefill every field (<code>?workload.objects=4e9&amp;hypotheses.growth=0.2</code>); Aerospike Wellness links here with the parameters of a cluster it analysed, and the notice at the top links back.</li>
+<li>A link can prefill every field (<code>?workload.objects=4e9&amp;hypotheses.growth=0.2</code>); Aerospike Wellness links here with the parameters of a cluster it analyzed, and the notice at the top links back.</li>
 <li>An input outside the bounds of the sizer is sized at the bound, with a notice saying what was used.</li>
 <li>The interface is a client of a JSON API (<code>POST /api/plan</code>) that any local program can use.</li>
 </ul>

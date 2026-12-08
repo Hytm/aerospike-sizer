@@ -7,7 +7,7 @@ facturation, sur les lectures et les écritures à l'horizon de planification (c
 ce qu'il coûte chaque mois chez chaque fournisseur. Le modèle vit dans `internal/network`.
 
 Deux déploiements sont modélisés : une région dont les nœuds se répartissent sur des zones de
-disponibilité, ou un cluster par région reliés par XDR.
+disponibilité, ou un cluster par région, reliés entre eux par XDR.
 
 ## Une région, plusieurs zones de disponibilité
 
@@ -18,17 +18,18 @@ zone est facturé.
 Sans rack-awareness, le placement ignore les zones : chaque saut aboutit dans une autre zone avec la
 probabilité `(AZ − 1) ÷ AZ`, quel que soit le placement des clients.
 
-Avec le **rack-awareness** (un rack ID par zone), chaque écriture expédie une réplique vers chacun
-des `min(RF, AZ) − 1` autres racks ; les copies au-delà d'une par rack vont sur des nœuds au hasard,
+Avec le **rack-awareness** (un rack ID par zone), chaque écriture expédie une réplique vers
+`min(RF, AZ) − 1` autres racks, une par rack ; les copies au-delà d'une par rack vont sur des nœuds au hasard,
 dans une autre zone `(AZ − 1) ÷ AZ` du temps. Le maître est placé par hachage, si bien que le saut
 client → maître traverse les zones pour `(AZ − 1) ÷ AZ` des écritures, à moins qu'Active Rack ne le
 fixe.
 
-- **Active Rack** (Enterprise 7.2+) fixe chaque maître sur un rack. Il ne s'engage que si chaque
+- **Active Rack** (Enterprise 7.2+) fixe tous les maîtres sur un même rack. Il ne s'engage que si chaque
   rack détient une copie complète (AZ ≤ RF) ; sinon le trafic est calculé sans lui, avec un
   avertissement. Avec les clients dans la zone du rack actif (**placement des clients** : l'AZ du
-  rack actif), le saut client → maître reste local et seules les **lectures inter-AZ résiduelles**
-  (repli et rééquilibrage, 3 % par défaut) sont facturées. Avec des clients dans chaque zone, ils
+  rack actif), le saut client → maître reste local et, côté lectures, seules les **lectures inter-AZ
+  résiduelles** (repli et rééquilibrage, 3 % par défaut) sont facturées ; les écritures de réplique
+  vers les autres racks traversent toujours les zones. Avec des clients dans chaque zone, ils
   atteignent le maître à travers les zones `(AZ − 1) ÷ AZ` du temps.
 - **Local read** : un client lit la réplique de son propre rack quand elle existe, `min(1, RF ÷ AZ)`
   du temps ; les autres lectures traversent les zones. Désactivé, les lectures vont au maître,
@@ -68,7 +69,7 @@ volume XDR = écritures/s × taille d'enregistrement × (régions − 1)
   aux autres ; le volume est le même.
 - **Compression XDR** (zstd) économise la part que son curseur fixe (50 % par défaut).
 
-Le calcul est compté pour un cluster dans chaque région, chacun dimensionné pour les lectures/s et
+Le coût de calcul est compté pour un cluster dans chaque région, chacun dimensionné pour les lectures/s et
 écritures/s saisies (saisissez les lectures qu'une région sert si elles diffèrent). La réplication
 inter-AZ à l'intérieur de chaque région n'est pas comprise.
 
@@ -85,11 +86,11 @@ Les tarifs se modifient par fournisseur ; leurs valeurs par défaut sont les pri
 | Fournisseur | Inter-AZ ($/Go) | Inter-région ($/Go) |
 | --- | --- | --- |
 | AWS | 0,02 (0,01 dans chaque sens, les deux facturés) | 0,02 |
-| Google Cloud | 0,01 (sortie seulement, 0,01 $ par Gio saisi par Go) | 0,02 (par Gio) |
+| Google Cloud | 0,01 (sortie seulement ; facturé 0,01 $ par Gio, saisi ici par Go) | 0,02 (par Gio) |
 | Microsoft Azure | 0 (gratuit depuis mai 2024) | 0,02 |
 
 Les tarifs inter-région sont ceux de deux régions du même continent ; les autres paires coûtent
-plus. Vérifiez la facturation en vigueur chez votre fournisseur.
+plus cher. Vérifiez la facturation en vigueur chez votre fournisseur.
 
 ## Ce que l'estimation laisse de côté
 

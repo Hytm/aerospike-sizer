@@ -37,7 +37,7 @@ Memory is counted in binary units (GiB), as providers publish it.
 
 - Primary index in RAM: `index bytes per copy (64 B) × records × RF`.
 - Primary index on flash: 10 B of RAM per sprig (see all-flash below).
-- Secondary indexes: `entries per record × 14 B × sparseness × RF`.
+- Secondary indexes: `entries per record × records × 14 B × sparseness × RF`.
 - Set indexes: 16 B per record copy.
 - Records in memory (memory engine, or the memory share of a mixed cluster), at the storage fill.
 
@@ -55,7 +55,8 @@ explanation says.
 
 - On device: `sprigs per partition × 4096 partitions × RF × 4 KiB`, plus 5 B of roots per sprig.
 - In RAM: 10 B per sprig.
-- IO: one index block read per read, and a read and a write per replica write.
+- IO: one index block read per read, and one block read and one written for each copy a write
+  stores (RF per write).
 
 The memory engine keeps its primary index in memory: an index asked on flash is planned in RAM, with
 a note. An index on pmem is planned in RAM too, since no catalog instance has pmem.
@@ -70,7 +71,8 @@ at the CPU ceiling (60 %). Every read counts, found or not.
 
 ## Device IOPS
 
-Device IO is counted in 4 KiB blocks, the unit of the sustained random read IOPS of the catalog;
+Device IO is counted in 4 KiB blocks, the unit of the planning IOPS of the generic node and of the
+catalog;
 counted in blocks, it bounds the device bandwidth too.
 
 - Reads: `reads/s × reads that find a record × (1 − cache hit) × ⌈stored size ÷ 4 KiB⌉`, with the
@@ -78,7 +80,7 @@ counted in blocks, it bounds the device bandwidth too.
   read served by a cache or by memory reads no block.
 - Writes: `writes/s × RF × stored size ÷ 4 KiB × defrag (1.3)` whenever records reach a device
   (they fill 8 MiB write blocks: the device writes their bytes).
-- Flash index: one block read per read, a read and a write per replica write.
+- Flash index: one block read per read, a read and a write for each copy written (RF per write).
 
 All × (1 + growth), at the IO ceiling (100 % of the sustained IOPS). The planning IOPS of a catalog
 instance are half of its published random write IOPS (60,000 per drive for the Azure Lsv3 and
@@ -97,11 +99,12 @@ nodes = ⌈demand ÷ (what a node offers at its ceiling)⌉ on the nodes left af
 ```
 
 - **Loss**: none, one node (default: N+1) or one rack (`nodes − ⌈nodes ÷ racks⌉` serve; never fewer
-  nodes than for one node; without racks, the loss of a node).
+  nodes than the loss of one node needs; without racks, the loss of a node).
 - **Topology floor**: at least RF + 1 nodes.
 - **Racks**: with rack-aware availability zones, the count is rounded up to a multiple of the rack
   count (12 at most), so that every rack holds the same number.
-- **Unfit**: a node shape that needs more than 10,000 nodes for one resource does not fit.
+- **Unfit**: a node shape that needs more than 10,000 nodes in service for one resource (before the
+  lost nodes are added) does not fit.
 
 The resource that needs the most nodes drives the sizing: the **binding** resource of the result,
 named on the badge and detailed in the explanation. A demand that is an exact multiple of a node
@@ -113,8 +116,8 @@ relative).
 - **Usage at peak** is the demand over the capacity of every node in service (RAM after the OS
   reserve), as a share of the raw capacity; the gauge marks the ceiling.
 - **Load** is the demand over the usable capacity (at the ceilings) of the nodes left after the
-  planned loss. Above 100 % a configuration is **insufficient**; above 85 % it is **tight**; under
-  85 % on every resource it is **comfortable** (OK).
+  planned loss. Above 100 % a configuration is **insufficient**; above 85 % it is **tight**; at
+  85 % or less on every resource it is **comfortable** (OK).
 - Remarks say which resource is short or tight, a count under RF + 1, fewer nodes than availability
   zones, a count that does not split evenly over the racks, and fewer than 2 nodes per rack.
 
@@ -122,6 +125,10 @@ relative).
 
 Every input has bounds: ceilings from 5 to 100 %, cache at most 100 %, growth from 0 to +10,000 %,
 write overhead from 0 to 10, defrag from 1 to 100, 100 to 10,000,000 transactions per vCPU, an OS
-reserve of at most 1,000,000 GiB and 90 % of the RAM, a record of at most the largest Aerospike
-stores, at most 8 copies. A value outside its bounds is sized at the nearest bound and the answer
-says so: the bounds are never silent.
+reserve of at most 1,000,000 GiB and 90 % of the RAM, a record of at most 8 MiB, the largest
+Aerospike stores, at most 8 copies. The other bounds only keep every figure finite: 10¹⁵ records,
+10⁹ reads and 10⁹ writes per second, 10⁹ secondary index entries per record, 1 MiB for the index
+bytes per copy, the RAM per sprig and a secondary index entry, a sparseness from 1 to 100, a stored
+share from 5 to 100 % and compression gains of at most 90 %, 1 to 12 zones, 2 to 8 regions, and a
+generic node of at most 100,000 vCPU, 1,000,000 GiB, 100,000 TB and 10⁹ IOPS. A value outside its
+bounds is sized at the nearest bound and the answer says so: the bounds are never silent.

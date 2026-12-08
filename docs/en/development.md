@@ -15,6 +15,7 @@
 | `internal/units` | Units of the texts: decimal bytes for storage, binary for memory |
 | `internal/service` | The two launchd instances, the handover and the shared listener |
 | `internal/config` | The environment variables |
+| `internal/buildinfo` | The version stamped into the binary at build time |
 | `internal/web` | The HTTP server, `index.html` and the embedded assets (`static/app.js`, `static/app.css`, the dictionaries `static/i18n/en.json` and `fr.json`, the help `static/help/en.html` and `fr.html`) |
 | `docs/decisions.md` | The design decisions, in French; read it before changing the model, the catalog or the API |
 
@@ -40,13 +41,15 @@ Other targets: `make fmt`, `make lint`, `make test`, `make build`, `make run`, `
   the same all-flash vectors as its twin in Wellness; `TestEveryCodeIsRecordedInT22OrT32` checks
   that decisions T22 and T32 list every message code with its arguments.
 - `internal/plan`: `TestEveryTextHasACode` makes sure every text of an answer comes with its
-  message and that every code is used; `testdata/wellness-requests.jsonl` replays requests Wellness
-  sends.
+  message and that every code is used; `TestEveryBoundedFieldHasALabel` that every field the server
+  bounds is named in its note as the page labels it; `testdata/wellness-requests.jsonl` replays
+  requests Wellness sends.
 - `internal/catalog`: `TestCatalogMatchesWellness` compares the catalog with Wellness's when its
   checkout sits next to this one (`../aerospike-wellness`, or `WELLNESS_CATALOG`); it is skipped
   otherwise.
 - `internal/web`: the page, its assets, the API; `TestFormBoundsAreTheServers` checks that every
-  bound of the form is the server's; `TestTranslationsAreComplete` checks that the French dictionary
+  bound of the form is the server's, apart from the floors the form adds (a record has bytes, a
+  generic node has resources); `TestTranslationsAreComplete` checks that the French dictionary
   translates every text of the page, of the script and of the server's messages, and nothing else.
 - `internal/service`: the launchd manager with a fake `launchctl`.
 
@@ -72,9 +75,12 @@ interface is logged in `docs/decisions.md`.
   the published random write IOPS.
 - **Add a hypothesis or a workload field**: add it to the request types in `internal/sizing`, its
   default and its bounds (`Bounded`), the form in `index.html` with the same bounds (`data-path`,
-  `data-scale`), the field label in `internal/plan/clamps.go`, and log the decision.
+  `data-scale`) and its French (`data-i18n`), the field label in `internal/plan/clamps.go`
+  (`TestEveryBoundedFieldHasALabel`), its French as `field.<path>` in `static/i18n/fr.json`, with
+  its unit in `CLAMP_UNITS` of `static/app.js` when it has one, and log the decision.
 - **Add a text to an answer**: give it a code in `internal/sizing/message.go` (arguments and
-  English), list it in decision T22 (T32 for the network), make a scenario of `TestEveryTextHasACode`
+  English; a new argument name gets its kind in `argKinds`, and in `KINDS` of `static/app.js`),
+  list it in decision T22 (T32 for the network), make a scenario of `TestEveryTextHasACode`
   use it, add its French as `msg.<code>` in `static/i18n/fr.json`, and its wording to Wellness.
 - **Add a text to the page**: the English in `index.html`, on an element with `data-i18n="key"`
   (`data-i18n-title`, `data-i18n-aria-label` for an attribute) that holds no control, and its French

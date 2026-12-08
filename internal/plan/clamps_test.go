@@ -1,6 +1,7 @@
 package plan
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/Hytm/aerospike-sizer/internal/sizing"
@@ -28,7 +29,7 @@ func TestClampsAreNoted(t *testing.T) {
 		"workload.rf":             "Replication factor 10 is above 8, the most copies the sizer plans: sized with 8 copies, so with less storage, index memory and write IO than 10 copies need, and a floor of 9 nodes instead of 11.",
 		"workload.sindex_entries": "Secondary index entries: 2,000,000,000 per record is above 1,000,000,000, the most the sizer accepts: the secondary indexes are sized with 1,000,000,000 entries per record, 2 times fewer than given.",
 		"node.vcpu":               "Generic node vCPU -2 is below 0, the least the sizer accepts: sized with 0.",
-		"hypotheses.growth":       "Growth 20000% is above 10000%, the most the sizer accepts: sized with 10000%.",
+		"hypotheses.growth":       "Growth 20,000% is above 10,000%, the most the sizer accepts: sized with 10,000%.",
 		"hypotheses.storage_fill": "Storage fill 1% is below 5%, the least the sizer accepts: sized with 5%.",
 		"network.azs":             "Availability zones 20 is above 12, the most the sizer accepts: sized with 12.",
 		"network.rates.aws":       "AWS cross-AZ rate -1 $/GB is below 0 $/GB, the least the sizer accepts: sized with 0 $/GB.",
@@ -88,6 +89,53 @@ func TestClampNotesTellCloseValuesApart(t *testing.T) {
 	for v, want := range map[float64]string{1.0371: "1.04", 1.00017: "1.0002", 1.05: "1.05", 1.0999: "1.1", 1.96: "2", 11.73: "11.7", 20.04: "20", 99.97: "100", 150.4: "150"} {
 		if got := timesText(v); got != want {
 			t.Errorf("timesText(%v) = %q, want %q", v, got, want)
+		}
+	}
+}
+
+// A note names its field as the page labels it, never by its path: every number of the form, sent
+// far below then far above its range, comes back under a label, and every label is that of a field
+// the estimate bounds. A field added to the request gets its label in inputs.
+func TestEveryBoundedFieldHasALabel(t *testing.T) {
+	bounded := map[string]bool{}
+	for _, v := range []float64{-1e30, 1e30} {
+		req := DefaultRequest()
+		req.Auto = nil
+		req.Workload.Engine, req.Workload.Persist = sizing.Memory, true // records in memory and on a device: every share applies
+		for _, part := range []any{&req.Workload, &req.Node, &req.Hypotheses, &req.Network} {
+			setNumbers(reflect.ValueOf(part).Elem(), v)
+		}
+		for _, c := range Compute(req, referenceQuoter{}).Clamps {
+			bounded[c.Field] = true
+			if inputOf(c.Field).label == c.Field {
+				t.Errorf("%s has no label: %q", c.Field, c.Note)
+			}
+		}
+	}
+	for field := range inputs {
+		if !bounded[field] {
+			t.Errorf("inputs labels %s, which the estimate never bounds", field)
+		}
+	}
+}
+
+// setNumbers gives v to every number of a struct: its floats, those it points to and those of its
+// maps, and its whole numbers, which take the sign of v.
+func setNumbers(s reflect.Value, v float64) {
+	for i := range s.NumField() {
+		switch f := s.Field(i); f.Kind() {
+		case reflect.Float64:
+			f.SetFloat(v)
+		case reflect.Int:
+			f.SetInt(int64(max(min(v, 1<<20), -1<<20)))
+		case reflect.Pointer:
+			if f.Type().Elem().Kind() == reflect.Float64 {
+				f.Set(reflect.ValueOf(&v))
+			}
+		case reflect.Map:
+			for _, k := range f.MapKeys() {
+				f.SetMapIndex(k, reflect.ValueOf(v))
+			}
 		}
 	}
 }

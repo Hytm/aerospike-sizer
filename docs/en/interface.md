@@ -11,14 +11,15 @@ server's explanations included; the choice is kept by the browser, and `?lang=fr
 the page in French.
 
 **Help** in the header opens a panel on the right that describes the screen and each of its panels,
-in the language of the page; the **?** beside a panel's title opens it at that panel's section. It
-stays open from one visit to the next until closed (its × or Escape) and leads to this page.
+in the language of the page; the **?** beside a panel's title opens it at that panel's section. The
+help panel stays open from one visit to the next until closed (its × or Escape) and leads to this
+page.
 
-Under the title, a notice recalls that every figure is an estimate and says which prices apply.
+Under the title, a notice reminds you that every figure is an estimate and says which prices apply.
 It is followed, when they apply, by:
 
 - a notice that the form was **prefilled from a link** (Aerospike Wellness links here with the
-  parameters of a cluster it analysed), with a link back when that page is local;
+  parameters of a cluster it analyzed), with a link back when that page is local;
 - one notice per input the server **moved into its bounds**, saying what the estimate used instead.
 
 ## Workload
@@ -43,7 +44,8 @@ What the cluster must hold and serve.
 
 ## Compression
 
-Each compression saves a share of the bytes it applies to, 30 to 60 % on comparable data (lz4
+The panel is marked **Enterprise**: every compression is a feature of the Enterprise Edition. Each
+compression saves a share of the bytes it applies to, 30 to 60 % on comparable data (lz4
 saves the least, zstd the most); the slider sets the share.
 
 - **Storage compression** (lz4, snappy, zstd; on device and in memory with 7.0+): records weigh
@@ -74,13 +76,14 @@ Compression panel, is left alone).
 | Growth | 30 % | Applied to the records and to the throughput alike, replication traffic included. |
 | Primary index | 64 B per record copy | May be an effective figure under 64 B when a link sends one. |
 | Write-block overhead | 0 % | Device space on top of the records. |
-| Defrag | 1.3 × | Device writes amplification from defragmentation. |
+| Defrag | 1.3 × | Amplification of the device writes by defragmentation. |
 | Reads served by a cache | 0 % | The cache_read_pct of a live cluster; Aerospike has no read cache by default. |
 | Record overhead | 0 B | Added to the record size when it is the payload only. |
 | Sprig fill, RAM per sprig | 50 %, 10 B | All-flash primary index. |
 | Secondary index entry, sparseness | 14 B, 1.5 × | Bytes per entry and B-tree sparseness (1.5 on average, 2 at worst). |
 
-The ceilings range from 5 to 100 %. See [The sizing model](sizing-model.md) for how they are used.
+The fields from Growth down sit under **Growth, index, overheads, cache**, folded until opened. The
+ceilings range from 5 to 100 %. See [The sizing model](sizing-model.md) for how they are used.
 
 ## Results: nodes
 
@@ -88,10 +91,10 @@ The large figure is the node count on the **generic node** whose four fields sit
 RAM, raw NVMe, sustained 4 KiB random read IOPS). The badge names what drives it: storage, RAM,
 CPU, IOPS, the topology floor (RF+1) or the rack balance. The explanation details the demand, what a
 node offers at its ceiling and the loss planned for; remarks follow when the count is tight or
-short.
+insufficient.
 
-**Recommended per provider** recalls, beside the count, the configuration the cost comparison
-recommends to each provider: nodes × instance type, vCPU, GiB and monthly cost, with its fit badge
+**Recommended per provider** repeats, beside the count, the configuration the cost comparison
+recommends for each provider: nodes × instance type, vCPU, GiB and monthly cost, with its fit badge
 when it is not comfortable and **lowest cost** on the cheapest. An instance type larger than the
 generic node needs fewer nodes, a smaller one more.
 
@@ -129,11 +132,12 @@ at peak, their price per node and hour and their monthly cost. See
   its price with its source (**live**, **reference**, or a spinner while it is looked up; ↻ looks a
   live price up again), its cost (compute, shadow volumes, network, per year) and ✕ to remove it.
 - Badges: **recommended**, **comfortable alternative** (the cheapest type that fits comfortably
-  with as many nodes, under a tight or short row), **N per rack** (a denser option with at least
+  with as many nodes, under a tight or insufficient row), **N per rack** (a denser option with at least
   3 nodes per rack, under a recommendation that holds fewer than 2) and **lowest cost**.
 - The **add row** composes a configuration: provider, region, instance type and a node count that
   the sizer proposes for the chosen type (the fewest nodes that fit comfortably, else that hold the
-  ceilings); the line under it says what the proposed count is worth.
+  ceilings); the line under it says whether the proposed count fits comfortably or only holds the
+  ceilings.
 - Notes follow the table: an unknown region or type, a type not offered in a region, no type that
   suits the workload, the index placement corrected, the loss of a rack planned as a node.
 
@@ -145,5 +149,5 @@ values come from and `back` (a local URL) links back to it. See [The API](api.md
 
 ## Header
 
-The header links to Aerospike Wellness when it runs on this machine (<http://127.0.0.1:7300>),
-opens the help, switches the language (**EN | FR**) and shows the version of the server.
+The header links to Aerospike Wellness (<http://127.0.0.1:7300>, which answers when Wellness runs on
+this machine), opens the help, switches the language (**EN | FR**) and shows the version of the server.

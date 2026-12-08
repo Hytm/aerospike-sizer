@@ -4,9 +4,10 @@
 
 L'interface est un client d'une API JSON que tout programme local peut utiliser. Le serveur ne
 répond qu'aux noms de la boucle locale et à l'hôte de `SIZER_ADDR`, et les requêtes `POST` doivent
-porter `Content-Type: application/json` (un corps de requête fait 1 Mio au plus). Chaque texte d'une
-réponse vient aussi comme message avec un code stable et ses valeurs, pour qu'un appelant puisse le
-rédiger dans sa langue.
+porter `Content-Type: application/json` (un corps de requête fait 1 Mio au plus). Une requête pour
+un autre hôte reçoit 421, un `POST` sans ce type de contenu 415, un corps qui n'est pas du JSON
+valide 400. Chaque texte d'une réponse vient aussi comme message avec un code stable et ses valeurs,
+pour qu'un appelant puisse le rédiger dans sa langue.
 
 ## Points d'entrée
 
@@ -54,13 +55,19 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
 ```
 
 - `workload.engine` : `device` ou `memory` ; `index_on`, `sindex_on` : `ram` ou `flash`.
-- `workload.reads_found`, `memory_share`, `device_share`, `reads_from_device`, `writes_to_device` :
-  absents (`null`), ils suivent le moteur ; voir [Le modèle de dimensionnement](sizing-model.md).
+- `workload.reads_found` : absent (`null`), chaque lecture trouve son enregistrement.
+- `workload.memory_share`, `device_share`, `reads_from_device`, `writes_to_device` : absents
+  (`null`), ils suivent le moteur ; voir [Le modèle de dimensionnement](sizing-model.md).
+- `hypotheses.compression` : la part des octets des enregistrements qui est stockée après
+  compression (1 : pas de compression ; 0,6 : 40 % économisés).
 - `hypotheses.loss` : `none`, `node` ou `rack`.
 - `network.mode` : `az` ou `region` ; `client_placement` : `distributed` ou `single` ;
   `xdr_topology` : `mesh` ou `hub`.
+- Toute autre valeur de ces choix est lue, sans note, comme `device`, `ram`, `node`, `az`,
+  `distributed` et `mesh`.
 - `pricing.basis` : `on_demand` ou `commitment_1y` ; `pricing.regions` : la région de la
-  recommandation de chaque fournisseur.
+  recommandation de chaque fournisseur. Une base ou une région inconnue est remplacée par celle par
+  défaut, avec une note.
 - `auto` : les fournisseurs dont la configuration recommandée est listée.
 - `rows` : les configurations à dimensionner, avec l'`id` que l'appelant leur donne.
 - `draft` : une configuration à dimensionner avant son ajout (la ligne d'ajout de l'interface) ;
@@ -68,33 +75,45 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
 
 ## La réponse
 
+La réponse à la requête ci-dessus, sur un serveur qui utilise les prix de référence
+(`SIZER_OFFLINE=1`), abrégée là où `…` le montre :
+
 ```json
 {
   "generic": {
-    "nodes": 26, "binding": "cpu",
-    "demand": { "storage": …, "ram": …, "cpu": …, "iops": …, "data": …, "index": …, "tps": …, "sprigs_per_partition": …, "blocks_per_read": … },
-    "node": { "storage": …, "ram": …, "cpu": …, "iops": … },
-    "usable": { "storage": …, "ram": …, "cpu": …, "iops": … },
-    "need": { "storage": 3, "ram": 7, "cpu": 26, "iops": 4 },
-    "load": { … }, "utilization": { … },
-    "explain": "CPU drives the sizing: …", "explain_messages": [ { "code": "explain.cpu", "text": "…", "args": { … } } ],
+    "nodes": 6, "binding": "cpu", "rounded": true,
+    "demand": { "storage": 1331200000000, "ram": 83200000000, "cpu": 20.8, "iops": 293800, "tps": 312000, "data": 1331200000000, "index": 83200000000, "read_iops": 260000, "write_iops": 33800, "blocks_per_read": 1, … },
+    "node": { "storage": 3750000000000, "ram": 137438953472, "cpu": 16, "iops": 200000 },
+    "usable": { "storage": 1875000000000, "ram": 86586540687.36, "cpu": 9.6, "iops": 200000 },
+    "need": { "storage": 2, "ram": 2, "cpu": 4, "iops": 3, "topology": 3 },
+    "load": { "storage": …, "ram": …, "cpu": …, "iops": … }, "utilization": { … },
+    "explain": "CPU drives the sizing: 312,000 transactions/s at the horizon (30% growth) need 20.8 vCPU at 15,000 per vCPU, 9.6 vCPU usable per node (60% CPU). …",
+    "explain_messages": [ { "code": "explain.cpu", "text": "…", "args": { "resource": "cpu", "tps": 312000, "growth": 0.3, "demand": 20.8, "ops_per_vcpu": 15000, "usable": 9.6, "fill": 0.6 } }, … ],
     "checks": [], "check_messages": []
   },
-  "layout": { "rf": 2, "azs": 3, "racks": 3 },
+  "layout": { "rf": 2, "azs": 3, "racks": 3, "per_rack": 0 },
   "workload": { … }, "hypotheses": { … }, "settings": { … }, "pricing": { … },
-  "network": { "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": …, "costs": { "aws": …, "gcp": …, "azure": … }, "clusters": 1, "note": "…", "note_messages": [ { "code": "net.rack_aware", "text": "…", "args": { "cross_racks": 2 } }, … ], "warnings": [], "warning_messages": [] },
+  "network": {
+    "bytes_per_sec": { "write": …, "read": … }, "monthly_gb": 466452.48,
+    "costs": { "aws": 9329.0496, "gcp": 4664.5248, "azure": 0 }, "clusters": 1,
+    "note": "Rack-aware: each write ships one replica to 1 other rack(s), one per rack. …",
+    "note_messages": [ { "code": "net.rack_aware", "text": "…", "args": { "cross_racks": 1 } }, … ],
+    "warnings": null, "warning_messages": null
+  },
   "rows": [
     {
-      "id": "…", "auto": true, "provider": "aws", "region": { "id": "eu-west-3", "label": "eu-west-3 · Paris" },
-      "instance": { "name": "i8g.12xlarge", "family": "i8g", "arch": "arm64", "vcpu": 48, "ram_gib": 384, "drives": 3, "drive_gb": 3750, "iops": …, "regions": [ … ], … },
-      "nodes": 11,
+      "id": "auto-aws", "auto": true, "provider": "aws", "region": { "id": "eu-west-3", "label": "eu-west-3 · Paris" },
+      "instance": { "name": "i8g.xlarge", "family": "i8g", "arch": "arm64", "vcpu": 4, "ram_gib": 32, "drives": 1, "drive_gb": 937, "iops": 41250, "price_hour": 0.3432, "reserved_1y_hour": 0.2225, "reserved_via": "savings-plan", "regions": [ … ] },
+      "nodes": 12,
       "fit": { "status": "ok", "checks": [ "Comfortable margin on storage, RAM, CPU and IOPS." ], "messages": [ { "code": "check.comfortable", "text": "…" } ], "load": { … }, "utilization": { … } },
-      "price": { "hourly": 4.68, "source": "reference", "basis": "on_demand" },
-      "cost": { "compute": …, "shadow": 0, "network": …, "total": …, "clusters": 1 },
-      "shadow": null, "alternative": null, "dense": null
-    }
+      "price": { "hourly": 0.3432, "source": "reference", "basis": "on_demand" },
+      "cost": { "compute": 3006.432, "shadow": 0, "network": 9329.0496, "total": 12335.4816, "clusters": 1 }
+    },
+    { "id": "auto-gcp", …, "dense": { "id": "auto-gcp/dense", … } },
+    { "id": "auto-azure", … },
+    { "id": "r1", "auto": false, …, "nodes": 6, "fit": { "status": "insufficient", … }, "alternative": { "id": "r1/alt", … } }
   ],
-  "draft": { "provider": "aws", "region": "eu-west-3", "instance": "i8g.4xlarge", "nodes": 31, "status": "ok" },
+  "draft": { "provider": "aws", "region": "eu-west-3", "instance": "i8g.4xlarge", "nodes": 6, "status": "ok" },
   "pending": false,
   "notes": [], "note_messages": [],
   "clamps": []
@@ -102,14 +121,28 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
 ```
 
 - `generic` : l'estimation sur le nœud générique. `binding` vaut `storage`, `ram`, `cpu`, `iops`,
-  `topology` ou `racks` ; `nodes` vaut 0 quand aucun nombre ne convient. `workload`, `hypotheses`,
-  `settings` et `pricing` reviennent normalisés.
-- `rows` : une par recommandation listée (`auto`) et par configuration envoyée, dans l'ordre des
-  fournisseurs ; `alternative` et `dense` sont des lignes aussi, d'ids `<id>/alt` et `<id>/dense`.
+  `topology` ou `racks` ; `nodes` vaut 0 quand aucun nombre ne convient. `need` donne les nœuds que
+  chaque ressource demande et `topology` le plancher de la disposition ; `rounded` dit que le nombre
+  a été arrondi à un multiple des racks. `load` est la demande rapportée à ce que les nœuds restant
+  après la perte planifiée offrent à leurs plafonds (1 : au plafond) ; `utilization` est la part de
+  la capacité brute utilisée avec tous les nœuds en service.
+- `workload`, `hypotheses`, `settings` et `pricing` reviennent normalisés. `settings` est le
+  `network` de la requête, les options que leurs prérequis excluent éteintes ; `network` est le
+  trafic estimé. `hypotheses.ram_fill` revient comme le plafond que la demande appelle, plus bas que
+  celui donné quand des enregistrements sont gardés en mémoire.
+- `network.warnings` et `network.warning_messages` valent `null` quand il n'y a aucun avertissement.
+- `rows` : les recommandations listées (`auto`, d'ids `auto-<fournisseur>`) viennent d'abord, dans
+  l'ordre des fournisseurs, puis les configurations envoyées, dans l'ordre d'envoi. Les `nodes`
+  d'une configuration envoyée sont gardés entre 1 et 10 000, sans entrée dans `clamps`.
+- `rows[].shadow`, `alternative` et `dense` ne sont présents que lorsqu'ils s'appliquent. `shadow`
+  décrit les volumes shadow d'un nœud : `type`, `label`, `gib_month`, `iops`, `mbps`, `volumes`,
+  `gib`, `hourly` et `as_of`. `alternative` et `dense` sont des lignes aussi, d'ids `<id>/alt` et
+  `<id>/dense`.
 - `price.source` : `live`, `reference` ou `pending` (un prix live est en cours de recherche :
   `pending` en tête de réponse dit de redemander sous peu).
-- `draft` : le type de la ligne d'ajout dimensionné ; absent quand le type est inconnu ou non offert
-  dans la région.
+- `draft` : le type de la ligne d'ajout dimensionné, au plus petit nombre de nœuds qui tient
+  confortablement ou, à défaut, qui tient ; `nodes` vaut 0 et `status` `insufficient` quand aucun
+  nombre ne tient. Absent quand le type est inconnu ou non offert dans la région.
 - `clamps` : chaque saisie ramenée dans ses bornes, `{"field","given","used","note"}`.
 
 ## Messages et codes
@@ -117,10 +150,10 @@ donnent en nombres de 0 à 1 (0,3 = 30 %).
 `generic.explain_messages`, `generic.check_messages`, `rows[].fit.messages`, `note_messages`,
 `network.note_messages` (les phrases de la note réseau, que `note` joint par des espaces) et
 `network.warning_messages` portent les mêmes textes que `explain`, `checks`, `notes`, `note` et
-`warnings`, sous la forme `{code, text, args, parts}` : `code` est stable, `text` est l'anglais, `args` les valeurs citées (nombres et chaînes) et
-`parts` les éléments que la phrase liste. Un code ne change jamais de sens ; un texte nouveau reçoit
-un code nouveau. La liste fermée des codes, de leurs arguments et de leur anglais est consignée dans
-les décisions T22 et T32 (les codes réseau `net.*` et `warn.*`) de
+`warnings`, sous la forme `{code, text, args, parts}` : `code` est stable, `text` est l'anglais,
+`args` les valeurs citées (nombres et chaînes) et `parts` les éléments que la phrase liste. Un code
+ne change jamais de sens ; un texte nouveau reçoit un code nouveau. La liste fermée des codes, de
+leurs arguments et de leur anglais est consignée dans les décisions T22 et T32 (les codes réseau `net.*` et `warn.*`) de
 [`decisions.md`](../decisions.md), et un test la tient complète. Aerospike Wellness rédige les codes
 de T22 en français et en anglais ; l'interface rédige chaque code en français depuis
 `static/i18n/fr.json`.
@@ -129,18 +162,18 @@ Les natures des arguments : une `resource` (`storage`, `ram`, `cpu`, `iops`) ; u
 ressource (`demand`, `needed`, `usable` : octets, vCPU ou IOPS) ; `bytes` ; des nombres (`count`,
 `tps`, `rf`, `nodes`, `racks`, `cross_racks`, `extra`, `regions`, `one_in`, …) ; des parts, 1 pour
 100 % (`growth`, `fill`, `load`, `os_reserve_pct`, `share`, `hit`, `stored`, `gain` ; `found` au
-dixième) ; `os_reserve_gib` ; des noms écrits tels quels (`provider`,
-`region`, `region_label`, `instance`, `basis`).
+dixième) ; `os_reserve_gib` ; des noms écrits tels quels (`provider`, `region`, `region_label`,
+`default_region`, `default_region_label`, `instance`, `basis`).
 
-## Pré-remplir le formulaire par l'URL
+## Préremplir le formulaire par l'URL
 
 `GET /?<chemin>=<valeur>…` pose n'importe quel champ du formulaire, un paramètre par champ nommé par
 son chemin dans la requête : `workload.objects=4e9`, `workload.index_on=flash`,
 `hypotheses.growth=0.2`, `network.azs=3`, `pricing.basis=commitment_1y`,
 `pricing.regions.aws=us-east-1`. Les booléens prennent `1`/`true`. `source` nomme l'origine des
-valeurs ; `back` renvoie à cette page quand elle est locale (toute adresse de boucle locale ou
-`localhost`). Une valeur hors des choix d'un groupe de boutons reçoit son propre bouton ; une valeur
-hors de ses bornes est dimensionnée à la borne, avec un bandeau.
+valeurs ; `back` renvoie à cette page quand c'est une URL `http://` d'un service local (toute
+adresse de boucle locale ou `localhost`). Une valeur hors des choix d'un groupe de boutons reçoit
+son propre bouton ; une valeur hors de ses bornes est dimensionnée à la borne, avec un bandeau.
 
 ## Exemple
 

@@ -134,11 +134,11 @@ var codes = map[string]codeSpec{
 	// What a demand is made of: items of the explanation.
 	"part.records": {[]string{"bytes"}, false, func(a Args, _ string) string { return "records " + units.SI(a.num("bytes")) }},
 	"part.flash_index": {[]string{"bytes", "sprigs"}, false, func(a Args, _ string) string {
-		return fmt.Sprintf("primary index on flash %s with %d sprigs per partition", units.SI(a.num("bytes")), a.int("sprigs"))
+		return fmt.Sprintf("primary index on flash %s with %s sprigs per partition", units.SI(a.num("bytes")), units.Count(a.num("sprigs")))
 	}},
 	"part.flash_index_support": {[]string{"bytes", "sprigs", "support_sprigs"}, false, func(a Args, _ string) string {
-		return fmt.Sprintf("primary index on flash %s with %d sprigs per partition (above %s: ask Aerospike Support)",
-			units.SI(a.num("bytes")), a.int("sprigs"), units.Count(a.num("support_sprigs")))
+		return fmt.Sprintf("primary index on flash %s with %s sprigs per partition (above %s: ask Aerospike Support)",
+			units.SI(a.num("bytes")), units.Count(a.num("sprigs")), units.Count(a.num("support_sprigs")))
 	}},
 	"part.flash_sindex":      {[]string{"bytes"}, false, func(a Args, _ string) string { return "secondary indexes on flash " + units.SI(a.num("bytes")) }},
 	"part.index":             {[]string{"bytes"}, false, func(a Args, _ string) string { return "primary index " + units.IEC(a.num("bytes")) }},
@@ -231,7 +231,7 @@ var codes = map[string]codeSpec{
 		return fmt.Sprintf("No rack-awareness: placement ignores AZ boundaries, so the client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes land in another AZ with probability (AZs−1)/AZs = %s, whatever the client placement.", units.Pct(a.num("share")))
 	}},
 	"net.rack_aware": {[]string{"cross_racks"}, false, func(a Args, _ string) string {
-		return fmt.Sprintf("Rack-aware: each write ships one replica to each of the %d other rack(s).", a.int("cross_racks"))
+		return fmt.Sprintf("Rack-aware: each write ships one replica to %d other rack(s), one per rack.", a.int("cross_racks"))
 	}},
 	"net.extra_copies": {[]string{"extra", "share"}, false, func(a Args, _ string) string {
 		return fmt.Sprintf("Copies beyond one per rack (%d) go to random nodes, in another AZ %s of the time.", a.int("extra"), units.Pct(a.num("share")))
@@ -416,5 +416,5 @@ func (a Args) scope() string {
 
 // ramCeiling writes the RAM ceiling of the explanation and of a fit check.
 func (a Args) ramCeiling() string {
-	return fmt.Sprintf("%s of RAM after the OS reserve of %.0f GiB or %s", units.Pct(a.num("fill")), a.num("os_reserve_gib"), units.Pct(a.num("os_reserve_pct")))
+	return fmt.Sprintf("%s of RAM after an OS reserve of max(%.0f GiB, %s of RAM)", units.Pct(a.num("fill")), a.num("os_reserve_gib"), units.Pct(a.num("os_reserve_pct")))
 }

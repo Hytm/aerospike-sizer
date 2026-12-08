@@ -1536,3 +1536,60 @@ Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes d
 - La liste du `CLAUDE.md` du sizer reprend mot pour mot la version anglaise de celui de wellness, pour
   rester la même dans les deux ; aucune convention ne change, seule la langue. Le reste du
   `CLAUDE.md` du sizer est inchangé.
+
+## T35 — Passe de qualité : code, textes et documentation (2026-12-08)
+
+- Demande de l'utilisateur (2026-12-08) : une passe globale sur le projet pour la qualité du code,
+  de la documentation et du contenu. Aucune règle de dimensionnement ne change ; aucune convention
+  partagée avec wellness ne change.
+- **Bornes jamais muettes** : les quatre parts d'un cluster mixte (`workload.memory_share`,
+  `device_share`, `reads_from_device`, `writes_to_device`) n'avaient pas de libellé dans les notes
+  de bornes, qui citaient leur chemin. Elles en ont un, et `TestEveryBoundedFieldHasALabel` envoie
+  chaque nombre de la requête hors bornes pour vérifier que toute note nomme son champ comme la
+  page, et qu'aucun libellé ne reste sans champ borné. Une part au-delà de 1 000 % groupe ses
+  milliers (« 20,000% »). `hypotheses.compression` se nomme « Stored share of the records after
+  compression » : c'est la part stockée, pas le gain.
+- **Notes de bornes en français** : composées par la page depuis `field`, `given` et `used`, elles
+  disent maintenant le sens (`clamp.above`, `clamp.below`, à la place de `clamp.note`) et l'unité du
+  champ (`CLAMP_UNITS` : o, Gio, To, ×, $/Go), comme la note anglaise du serveur.
+- **Paramètres d'URL** (T10) : `getPath` ne lit que les propriétés propres du formulaire. Un
+  paramètre nommé d'après une propriété héritée (`constructor.name=x`) arrêtait la page au
+  chargement ; il est ignoré comme tout chemin inconnu.
+- **Erreurs HTTP** : `getJSON` échoue sur un statut d'erreur au lieu de lire le corps comme une
+  réponse ; le message d'échec nomme la requête (« The request to the sizer failed: … »).
+- **Nombres de la page** : `plain` groupe les milliers et garde 2 décimales, 4 pour un prix par
+  Gio-mois (0,0803 pour Azure, qui s'affichait 0,08) ; une quantité d'IOPS porte son unité.
+- **Anglais de quatre textes de l'API**, sens et arguments inchangés (T22, T32 mis à jour) :
+  `net.rack_aware` (« one replica to N other rack(s), one per rack »), `part.flash_index` et
+  `part.flash_index_support` (sprigs groupés : « 32,768 sprigs »), `ceiling.ram` et `explain.ram`
+  (« of RAM after an OS reserve of max(…) »).
+- **Code mort** : `Fit.MaxLoad`, que rien ne lisait, et le second commentaire de paquet de
+  `internal/service` sont retirés ; `go.sum` est rangé.
+- **Textes de l'interface et aide**, dans les deux langues : « tight or insufficient » (le statut
+  s'appelle `insufficient`, pas « short »), 85 % et 2 % écrits comme le reste de la page, formule du
+  placement (entrées d'index secondaire × enregistrements, IO de l'index flash par copie écrite),
+  performance de base des volumes shadow dite « supposée couvrir » les écritures reflétées et non
+  vérifiée contre la charge (140 Mio/s pour Hyperdisk Balanced), français unifié (« remplissage du
+  stockage », « tous les maîtres sur un même rack », « en étoile (hub and spoke) »). L'aide gagne
+  les transactions par vCPU, les boutons ↻ et ✕ d'une ligne et l'endroit où chaque compression
+  s'affiche.
+- **Documentation**, dans les deux langues : `api.md` montre une vraie réponse du serveur à la
+  requête qu'elle documente (prix de référence) et dit ce qui manquait : ordre des lignes
+  (recommandations d'abord, puis lignes envoyées dans l'ordre d'envoi), clés `shadow`,
+  `alternative` et `dense` présentes seulement quand elles s'appliquent, `settings` contre
+  `network`, `hypotheses.ram_fill` renvoyé au plafond que la demande appelle, statuts 421, 415 et
+  400, choix inconnus lus comme leur valeur par défaut. `getting-started.md` décrit la relève comme
+  le code la fait (réponse de `/health` depuis le nouvel exemplaire, 30 secondes au plus) et ce que
+  `uninstall` laisse ; `sizing-model.md`, `network.md`, `cost-comparison.md`, `interface.md` et
+  `development.md` reprennent les règles et les libellés tels que l'outil les applique.
+- **Laissé en l'état, à dessein** :
+  - le nombre de nœuds d'une ligne envoyée reste ramené entre 1 et 10 000 sans entrée dans
+    `clamps` (T18) : ce n'est pas un champ du formulaire ; `api.md` le dit ;
+  - `network.warnings` et `network.warning_messages` valent `null` sans avertissement : `api.md` le
+    dit plutôt que de changer la forme d'une réponse que wellness lit ;
+  - l'arrondi des parts et de la réserve OS à l'unité dans les explications est une convention
+    partagée avec wellness (T22 ; wellness T50) : le changer se ferait dans les deux outils ;
+  - le libellé « Sustained IOPS — 4 KiB random reads » du nœud générique, à côté de la règle du
+    catalogue (moitié des IOPS d'écriture aléatoire publiées, T13) : choix de l'utilisateur ;
+  - les conditions d'engagement du catalogue et les libellés de régions restent en anglais dans la
+    page française, comme les noms que les fournisseurs leur donnent.

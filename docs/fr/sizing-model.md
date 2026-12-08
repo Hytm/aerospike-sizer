@@ -90,9 +90,10 @@ et du catalogue ; comptées en blocs, elles bornent aussi la bande passante du d
 - Index flash : un bloc lu par lecture, une lecture et une écriture par copie écrite (RF par
   écriture).
 
-Le tout × (1 + croissance), au plafond IO (100 % des IOPS soutenues). Les IOPS de planification d'une
-instance du catalogue sont la moitié de ses IOPS d'écriture aléatoire publiées (60 000 par disque
-pour les Azure Lsv3 et Lasv3).
+Le tout × (1 + croissance), au plafond IO (100 % des IOPS soutenues). Les IOPS soutenues d'un nœud
+sont ses IOPS de planification, en blocs de 4 Kio, que lectures et écritures se partagent : pour
+une instance du catalogue, la moitié de ses IOPS d'écriture aléatoire publiées (60 000 par disque
+pour les Azure Lsv3 et Lasv3) ; pour le nœud générique, le chiffre saisi.
 
 Un cluster mixte compte les lectures et les écritures là où chaque namespace les sert : aucun bloc
 lu pour un namespace servi par la mémoire, aucun bloc écrit pour un namespace en mémoire seule.

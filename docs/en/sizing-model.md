@@ -82,9 +82,10 @@ counted in blocks, it bounds the device bandwidth too.
   (they fill 8 MiB write blocks: the device writes their bytes).
 - Flash index: one block read per read, a read and a write for each copy written (RF per write).
 
-All × (1 + growth), at the IO ceiling (100 % of the sustained IOPS). The planning IOPS of a catalog
-instance are half of its published random write IOPS (60,000 per drive for the Azure Lsv3 and
-Lasv3).
+All × (1 + growth), at the IO ceiling (100 % of the sustained IOPS). The sustained IOPS of a node
+are its planning IOPS, in 4 KiB blocks, which reads and writes share: for a catalog instance, half
+of its published random write IOPS (60,000 per drive for the Azure Lsv3 and Lasv3); for the generic
+node, the figure entered.
 
 A mixed cluster counts reads and writes where each namespace serves them: no block read for a
 namespace served from memory, no block written for a namespace in memory only.

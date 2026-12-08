@@ -18,16 +18,17 @@ availability zone is billed.
 Without rack-awareness, placement ignores the zones: every hop lands in another zone with
 probability `(AZs − 1) ÷ AZs`, whatever the client placement.
 
-With **rack-awareness** (one rack ID per zone), each write ships one replica to each of the
-`min(RF, AZs) − 1` other racks; the copies beyond one per rack go to random nodes, in another zone
+With **rack-awareness** (one rack ID per zone), each write ships one replica to
+`min(RF, AZs) − 1` other racks, one per rack; the copies beyond one per rack go to random nodes, in another zone
 `(AZs − 1) ÷ AZs` of the time. The master is hash-placed, so the client-to-master hop crosses zones
 for `(AZs − 1) ÷ AZs` of the writes, unless Active Rack pins it.
 
 - **Active Rack** (Enterprise 7.2+) pins every master on one rack. It engages only when every rack
   holds a full copy (AZs ≤ RF); otherwise the traffic is computed without it, with a warning. With
   the clients in the active rack's zone (**client placement**: the active rack's AZ), the
-  client-to-master hop stays local and only the **residual cross-AZ reads** (fallback and
-  rebalancing, 3 % by default) are billed. With clients in every zone, they reach the master across
+  client-to-master hop stays local and, of the reads, only the **residual cross-AZ reads** (fallback
+  and rebalancing, 3 % by default) are billed; the replica writes to the other racks still cross
+  zones. With clients in every zone, they reach the master across
   zones `(AZs − 1) ÷ AZs` of the time.
 - **Local read**: a client reads the replica of its own rack when one exists, `min(1, RF ÷ AZs)` of
   the time; the other reads cross zones. Off, reads go to the master, `(AZs − 1) ÷ AZs` of them in
@@ -81,7 +82,7 @@ The rates are editable per provider; their defaults are the list prices read on 
 | Provider | Cross-AZ ($/GB) | Cross-region ($/GB) |
 | --- | --- | --- |
 | AWS | 0.02 (0.01 each way, both billed) | 0.02 |
-| Google Cloud | 0.01 (egress only, $0.01 per GiB entered per GB) | 0.02 (per GiB) |
+| Google Cloud | 0.01 (egress only; billed $0.01 per GiB, entered here per GB) | 0.02 (per GiB) |
 | Microsoft Azure | 0 (free since May 2024) | 0.02 |
 
 Cross-region rates are those of two regions of the same continent; other pairs cost more. Check the

@@ -52,7 +52,7 @@ La documentation se trouve dans [`docs/en`](docs/en/README.md) (anglais) et
 | [Le modèle de dimensionnement](docs/fr/sizing-model.md) | Comment le nombre de nœuds est calculé : demande, plafonds, perte, topologie, arrondi |
 | [Réseau et réplication](docs/fr/network.md) | Trafic inter-AZ et XDR, options, tarifs et avertissements |
 | [Comparaison de coûts](docs/fr/cost-comparison.md) | La règle de recommandation, les prix et leurs sources, les shadow drives, les nœuds par rack |
-| [L'API](docs/fr/api.md) | Points d'entrée, requête et réponse, codes des messages, bornes, pré-remplissage par l'URL |
+| [L'API](docs/fr/api.md) | Points d'entrée, requête et réponse, codes des messages, bornes, préremplissage par l'URL |
 | [Développement](docs/fr/development.md) | Organisation du code, vérifications, tests, conventions, comment changer le modèle ou le catalogue |
 
 Les décisions techniques sont consignées dans [`docs/decisions.md`](docs/decisions.md).

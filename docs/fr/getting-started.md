@@ -38,7 +38,8 @@ sans coupure (voir plus bas).
 make status
 ```
 
-affiche l'état des deux exemplaires. `./bin/sizer uninstall` retire les agents.
+affiche l'état des deux exemplaires. `./bin/sizer uninstall` arrête les deux exemplaires et retire
+les agents ; les binaires et les journaux restent.
 
 ## Commandes
 
@@ -56,7 +57,7 @@ affiche l'état des deux exemplaires. `./bin/sizer uninstall` retire les agents.
 | --- | --- | --- |
 | `SIZER_ADDR` | Adresse d'écoute | `127.0.0.1:7310` |
 | `SIZER_STATE` | État du service : une copie du binaire par exemplaire | `~/Library/Application Support/sizer` |
-| `SIZER_OFFLINE` | `1` : prix de référence seulement, aucune recherche live | non défini |
+| `SIZER_OFFLINE` | `1` : prix de référence seulement, aucune recherche live (toute autre valeur est ignorée) | non défini |
 | `SIZER_SHARED_PORTS` | `1` : `SO_REUSEPORT` sur l'écoute, posé par le plist launchd seulement | non défini |
 
 `make deploy` transmet `SIZER_OFFLINE` au service quand la variable est définie dans
@@ -78,15 +79,17 @@ requête conservée.
 Deux agents launchd, `fr.sizer.app.a` et `fr.sizer.app.b`, partagent le port ; un seul est en
 service à la fois. `sizer deploy` installe le nouveau binaire dans l'exemplaire libre et le démarre
 sur le même port (`SO_REUSEPORT`, activé par `SIZER_SHARED_PORTS=1` dans le plist). Dès que
-`/health` répond avec le pid et la version du nouvel exemplaire, l'ancien reçoit `SIGTERM`,
-n'accepte plus de connexion, finit ses requêtes en cours (20 secondes au plus) et sort sans être
-relancé. Si le nouvel exemplaire ne répond pas, il est retiré et l'ancien reste en service.
+`/health` répond depuis le nouvel exemplaire (son `slot`, sous un autre pid que celui de l'ancien),
+l'ancien reçoit `SIGTERM`, n'accepte plus de connexion, finit ses requêtes en cours (20 secondes au
+plus) et sort sans être relancé. Si le nouvel exemplaire ne répond pas sous 30 secondes, il est
+retiré et l'ancien reste en service.
 
 ## Ce que le serveur expose
 
 - `GET /` est l'interface ; `GET /static/…` ses ressources.
 - `GET /health` répond `{"status":"ok","pid":…,"version":…,"slot":…}`.
-- `GET /api/defaults` et `POST /api/plan` sont l'API que l'interface utilise ; voir [L'API](api.md).
+- `GET /api/defaults`, `POST /api/plan` et `POST /api/refresh` sont l'API que l'interface utilise ;
+  voir [L'API](api.md).
 
 Le serveur ne répond qu'aux requêtes pour les noms de la boucle locale (`localhost`, `127.0.0.1`,
 `::1`) et pour l'hôte de `SIZER_ADDR`, afin qu'une page d'un autre domaine dont l'enregistrement

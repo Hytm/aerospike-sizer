@@ -6,13 +6,15 @@ La page tient sur un écran : le formulaire à gauche, les résultats à droite.
 formulaire demande un nouveau plan au serveur ; rien n'est enregistré. **Reset** (en haut à
 droite) remet le formulaire, les hypothèses et la comparaison à leurs valeurs par défaut.
 
-L'interface est en anglais. **EN | FR** dans le bandeau la passe en français, chiffres, unités et
+L'interface est en anglais. **EN | FR** dans l'en-tête la passe en français, chiffres, unités et
 explications du serveur compris ; le choix est gardé par le navigateur, et `?lang=fr` dans un lien
-ouvre la page en français.
+ouvre la page en français. Cette page cite les libellés en anglais, tels qu'ils s'affichent à
+l'ouverture ; l'aide intégrée donne leurs équivalents français.
 
-**Aide** dans le bandeau ouvre un panneau à droite qui décrit l'écran et chacun de ses panneaux,
-dans la langue de la page ; le **?** à côté du titre d'un panneau l'ouvre à sa section. Il reste
-ouvert d'une visite à l'autre jusqu'à sa fermeture (son × ou Échap) et mène à cette page.
+**Help** (« Aide » en français) dans l'en-tête ouvre un panneau à droite qui décrit l'écran et
+chacun de ses panneaux, dans la langue de la page ; le **?** à côté du titre d'un panneau l'ouvre à
+sa section. Le panneau d'aide reste ouvert d'une visite à l'autre jusqu'à sa fermeture (son × ou
+Échap) et mène à cette page.
 
 Sous le titre, un bandeau rappelle que chaque chiffre est une estimation et dit quels prix
 s'appliquent. Il est suivi, quand ils ont lieu d'être, de :
@@ -44,7 +46,8 @@ Ce que le cluster doit contenir et servir.
 
 ## Compression
 
-Chaque compression économise une part des octets auxquels elle s'applique, 30 à 60 % sur des
+Le panneau porte la mention **Enterprise** : chaque compression est une fonction de l'édition
+Enterprise. Chaque compression économise une part des octets auxquels elle s'applique, 30 à 60 % sur des
 données comparables (lz4 le moins, zstd le plus) ; le curseur fixe la part.
 
 - **Storage compression** (lz4, snappy, zstd ; sur disque et en mémoire à partir de 7.0) : les
@@ -82,7 +85,8 @@ réglée dans le panneau Compression, n'est pas touchée).
 | Sprig fill, RAM per sprig | 50 %, 10 o | Index primaire all-flash. |
 | Secondary index entry, sparseness | 14 o, 1,5 × | Octets par entrée et dispersion du B-tree (1,5 en moyenne, 2 au pire). |
 
-Les plafonds vont de 5 à 100 %. Voir [Le modèle de dimensionnement](sizing-model.md) pour leur
+Les champs à partir de Growth sont sous **Growth, index, overheads, cache**, replié jusqu'à son
+ouverture. Les plafonds vont de 5 à 100 %. Voir [Le modèle de dimensionnement](sizing-model.md) pour leur
 usage.
 
 ## Résultats : nœuds
@@ -93,8 +97,8 @@ qui le détermine : stockage, RAM, CPU, IOPS, le plancher de topologie (RF+1) ou
 racks. L'explication détaille la demande, ce qu'un nœud offre à son plafond et la perte planifiée ;
 des remarques suivent quand le nombre est serré ou insuffisant.
 
-**Recommended per provider** rappelle, à côté du compteur, la configuration que la comparaison de
-coûts recommande à chaque fournisseur : nœuds × type d'instance, vCPU, Gio et coût mensuel, avec son
+**Recommended per provider** rappelle, à côté du nombre de nœuds, la configuration que la
+comparaison de coûts recommande pour chaque fournisseur : nœuds × type d'instance, vCPU, Gio et coût mensuel, avec son
 badge d'adéquation quand elle n'est pas confortable et **lowest cost** sur la moins chère. Un type
 d'instance plus gros que le nœud générique demande moins de nœuds, un plus petit davantage.
 
@@ -141,19 +145,19 @@ leur usage en pointe, leur prix par nœud et par heure et leur coût mensuel. Vo
   et **lowest cost**.
 - La **ligne d'ajout** compose une configuration : fournisseur, région, type d'instance et un nombre
   de nœuds que le sizer propose pour le type choisi (le plus petit nombre qui tient
-  confortablement, sinon qui tient les plafonds) ; la ligne dessous dit ce que vaut le nombre
-  proposé.
+  confortablement, sinon qui tient les plafonds) ; la ligne dessous dit si le nombre proposé tient
+  confortablement ou tient seulement les plafonds.
 - Des notes suivent le tableau : région ou type inconnu, type non offert dans une région, aucun type
   adapté à la charge, placement de l'index corrigé, perte d'un rack planifiée comme celle d'un nœud.
 
-## Pré-remplissage par un lien
+## Préremplissage par un lien
 
 Chaque champ peut être posé par l'URL, un paramètre par champ nommé comme dans l'API :
 `/?workload.objects=4e9&workload.index_on=flash&hypotheses.growth=0.2`. `source` nomme l'origine
-des valeurs et `back` (une URL locale) y renvoie. Voir [L'API](api.md#pré-remplir-le-formulaire-par-lurl).
+des valeurs et `back` (une URL locale) y renvoie. Voir [L'API](api.md#préremplir-le-formulaire-par-lurl).
 
-## Bandeau
+## En-tête
 
-Le bandeau renvoie vers Aerospike Wellness quand il tourne sur cette machine
-(<http://127.0.0.1:7300>), ouvre l'aide, change la langue (**EN | FR**) et affiche la version du
+L'en-tête renvoie vers Aerospike Wellness (<http://127.0.0.1:7300>, qui répond quand Wellness tourne
+sur cette machine), ouvre l'aide, change la langue (**EN | FR**) et affiche la version du
 serveur.

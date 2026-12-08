@@ -24,7 +24,8 @@ Arm types (i8g, im4gn, C4A) are marked arm64.
 ## The recommendation
 
 For each provider, among the types offered in the region chosen under **Prices**, the recommendation
-is the comfortable configuration (every load under 85 % of its ceiling; failing that, one that holds)
+is the comfortable configuration (every load at 85 % of its ceiling or less; failing that, one that
+holds)
 with the lowest score:
 
 ```
@@ -85,8 +86,9 @@ network volume at least as large, in whole GiB (Aerospike's shadow device): EBS 
 Hyperdisk Balanced on Google Cloud, Premium SSD v2 on Azure. The volume is priced on its capacity
 at the provider's US East reference rate per GiB-month (0.08, 0.09 and 0.0803, read on 2026-11-24)
 and added to the node's price in the recommendation score, so that a type with more NVMe than the
-workload needs loses to a leaner one. The baseline performance those volumes include (3,000 IOPS,
-125 MB/s per volume) covers the writes a drive mirrors; performance provisioned beyond it is not
+workload needs loses to a leaner one. The baseline performance those volumes include (3,000 IOPS
+and 125 MB/s per volume; 140 MiB/s for Hyperdisk Balanced) is taken to cover the writes a drive
+mirrors, and is not checked against the workload; performance provisioned beyond it is not
 priced. Node counts never change. Without a device (memory engine, not persisted), the option is
 off, with a note.
 

@@ -15,12 +15,13 @@
 | `internal/units` | Unités des textes : octets décimaux pour le stockage, binaires pour la mémoire |
 | `internal/service` | Les deux exemplaires launchd, la relève et l'écoute partagée |
 | `internal/config` | Les variables d'environnement |
+| `internal/buildinfo` | La version inscrite dans le binaire à la construction |
 | `internal/web` | Le serveur HTTP, `index.html` et les ressources embarquées (`static/app.js`, `static/app.css`, les dictionnaires `static/i18n/en.json` et `fr.json`, l'aide `static/help/en.html` et `fr.html`) |
 | `docs/decisions.md` | Les décisions techniques ; à relire avant de changer le modèle, le catalogue ou l'API |
 
 Bibliothèque standard de Go seulement ; le front est du HTML, CSS et JavaScript vanilla embarqué dans
 le binaire (`//go:embed`), sans chaîne de construction. L'interface est en anglais ;
-`static/i18n/fr.json` porte son français, que le bandeau active (décision T32).
+`static/i18n/fr.json` porte son français, que le sélecteur de l'en-tête active (décision T32).
 
 ## Vérifications
 
@@ -40,12 +41,15 @@ Autres cibles : `make fmt`, `make lint`, `make test`, `make build`, `make run`, 
   tient les mêmes vecteurs all-flash que son jumeau chez Wellness ; `TestEveryCodeIsRecordedInT22OrT32`
   vérifie que les décisions T22 et T32 listent chaque code de message avec ses arguments.
 - `internal/plan` : `TestEveryTextHasACode` s'assure que chaque texte d'une réponse vient avec son
-  message et que chaque code est employé ; `testdata/wellness-requests.jsonl` rejoue des requêtes
+  message et que chaque code est employé ; `TestEveryBoundedFieldHasALabel` que chaque champ borné
+  par le serveur est nommé dans sa note comme la page le libelle ;
+  `testdata/wellness-requests.jsonl` rejoue des requêtes
   que Wellness envoie.
 - `internal/catalog` : `TestCatalogMatchesWellness` compare le catalogue à celui de Wellness quand
   son dépôt est à côté de celui-ci (`../aerospike-wellness`, ou `WELLNESS_CATALOG`) ; sauté sinon.
 - `internal/web` : la page, ses ressources, l'API ; `TestFormBoundsAreTheServers` vérifie que chaque
-  borne du formulaire est celle du serveur ; `TestTranslationsAreComplete` vérifie que le
+  borne du formulaire est celle du serveur, hormis les planchers que le formulaire ajoute (un
+  enregistrement a des octets, un nœud générique a des ressources) ; `TestTranslationsAreComplete` vérifie que le
   dictionnaire français traduit chaque texte de la page, du script et des messages du serveur, et
   rien d'autre.
 - `internal/service` : le gestionnaire launchd avec un faux `launchctl`.
@@ -72,10 +76,13 @@ l'interface se consigne dans `docs/decisions.md`.
   IOPS de planification sont la moitié des IOPS d'écriture aléatoire publiées.
 - **Ajouter une hypothèse ou un champ de charge** : l'ajouter aux types de la requête dans
   `internal/sizing`, sa valeur par défaut et ses bornes (`Bounded`), au formulaire dans `index.html`
-  avec les mêmes bornes (`data-path`, `data-scale`), son libellé dans `internal/plan/clamps.go`, et
-  consigner la décision.
+  avec les mêmes bornes (`data-path`, `data-scale`) et son français (`data-i18n`), son libellé dans
+  `internal/plan/clamps.go` (`TestEveryBoundedFieldHasALabel`), son français sous `field.<chemin>`
+  dans `static/i18n/fr.json`, avec son unité dans `CLAMP_UNITS` de `static/app.js` quand il en a
+  une, et consigner la décision.
 - **Ajouter un texte à une réponse** : lui donner un code dans `internal/sizing/message.go`
-  (arguments et anglais), le lister dans la décision T22 (T32 pour le réseau), le faire employer par
+  (arguments et anglais ; un nom d'argument nouveau reçoit sa nature dans `argKinds`, et dans
+  `KINDS` de `static/app.js`), le lister dans la décision T22 (T32 pour le réseau), le faire employer par
   un scénario de `TestEveryTextHasACode`, ajouter son français sous `msg.<code>` dans
   `static/i18n/fr.json`, et sa rédaction chez Wellness.
 - **Ajouter un texte à la page** : l'anglais dans `index.html`, sur un élément portant

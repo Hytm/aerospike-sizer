@@ -24,7 +24,7 @@
 </section>
 <section data-section="nodes">
 <h3>Nodes and generic node</h3>
-<p>The large figure is the number of nodes of the <strong>generic node</strong> whose shape sits under it (vCPU, RAM, raw NVMe, sustained IOPS). The badge names what drives it: storage, RAM, CPU, IOPS, the topology floor (RF+1) or the rack balance; the explanation details the demand, what a node offers at its ceiling and the loss planned for.</p>
+<p>The large figure is the number of nodes of the <strong>generic node</strong> whose shape sits under it (vCPU, RAM, raw NVMe, sustained IOPS). The sustained IOPS are the 4 KiB blocks a node reads and writes each second at most; the catalog plans an instance type at half its published random-write IOPS. The badge names what drives it: storage, RAM, CPU, IOPS, the topology floor (RF+1) or the rack balance; the explanation details the demand, what a node offers at its ceiling and the loss planned for.</p>
 <p>One card per resource gives the demand and its parts, the nodes it needs, what a node offers and a gauge of the usage at peak with every node up, the ceiling marked on it. <strong>Recommended per provider</strong> recalls the configuration the cost comparison recommends for each provider.</p>
 </section>
 <section data-section="placement">

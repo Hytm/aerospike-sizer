@@ -88,7 +88,9 @@ ceilings range from 5 to 100 %. See [The sizing model](sizing-model.md) for how 
 ## Results: nodes
 
 The large figure is the node count on the **generic node** whose four fields sit just below (vCPU,
-RAM, raw NVMe, sustained 4 KiB random read IOPS). The badge names what drives it: storage, RAM,
+RAM, raw NVMe, sustained IOPS). The sustained IOPS are the 4 KiB blocks a node reads and writes each
+second at most: for the shape of an instance type, enter half its published random-write IOPS, as
+the catalog does. The badge names what drives it: storage, RAM,
 CPU, IOPS, the topology floor (RF+1) or the rack balance. The explanation details the demand, what a
 node offers at its ceiling and the loss planned for; remarks follow when the count is tight or
 insufficient.

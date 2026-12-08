@@ -319,8 +319,8 @@ const (
 	// SupportSprigsPerPart is the value above which the reference asks Enterprise licensees to
 	// consult Aerospike Support.
 	SupportSprigsPerPart = 1 << 15
-	// DeviceBlockBytes is the unit device IO is counted in: the 4 KiB block the sustained random
-	// read IOPS of the catalog are measured with.
+	// DeviceBlockBytes is the unit device IO is counted in: the 4 KiB block of the planning IOPS of
+	// the catalog, which reads and writes share.
 	DeviceBlockBytes = 4096
 )
 

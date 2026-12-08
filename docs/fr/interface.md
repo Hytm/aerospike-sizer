@@ -92,7 +92,9 @@ usage.
 ## Résultats : nœuds
 
 Le grand chiffre est le nombre de nœuds sur le **nœud générique** dont les quatre champs sont juste
-dessous (vCPU, RAM, NVMe brut, IOPS soutenues en lectures aléatoires de 4 Kio). Le badge nomme ce
+dessous (vCPU, RAM, NVMe brut, IOPS soutenues). Les IOPS soutenues sont les blocs de 4 Kio qu'un
+nœud lit et écrit au plus chaque seconde : pour le gabarit d'un type d'instance, saisir la moitié de
+ses IOPS d'écriture aléatoire publiées, comme le fait le catalogue. Le badge nomme ce
 qui le détermine : stockage, RAM, CPU, IOPS, le plancher de topologie (RF+1) ou l'équilibre des
 racks. L'explication détaille la demande, ce qu'un nœud offre à son plafond et la perte planifiée ;
 des remarques suivent quand le nombre est serré ou insuffisant.

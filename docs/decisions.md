@@ -200,7 +200,9 @@ Choix techniques du sizer ; ils sont révisables. Une décision nouvelle s'ajout
   Estimator » : le sizer comptait une IO par lecture et une par copie écrite, quelle que soit la taille
   des enregistrements. Il sous-estimait la lecture des gros enregistrements (12 Ko : 3 blocs, comptés 1)
   et surestimait l'écriture des petits (300 o × RF2 : moins d'un dixième de bloc, compté 2).
-- L'unité est le bloc de 4 Kio, celle des IOPS soutenues du catalogue (lectures aléatoires de 4 Kio).
+- L'unité est le bloc de 4 Kio, celle des IOPS soutenues du catalogue (lectures aléatoires de 4 Kio)
+  (amendé le 2026-12-08, T36 : depuis T13 et T16, le chiffre du catalogue est la moitié des IOPS
+  d'écriture aléatoire publiées ; le bloc de 4 Kio reste l'unité).
   Taille stockée d'une copie = (taille + surcoût) × compression.
   - **Lecture** : ⌈taille stockée ÷ 4 Kio⌉ blocs (à 10⁻¹² près, amendé le 2026-11-19, T18)
     (`blocks_per_read`), × (1 − cache) (amendé le 2026-11-16, T17 : sur les seules lectures qui trouvent
@@ -1590,6 +1592,27 @@ Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes d
   - l'arrondi des parts et de la réserve OS à l'unité dans les explications est une convention
     partagée avec wellness (T22 ; wellness T50) : le changer se ferait dans les deux outils ;
   - le libellé « Sustained IOPS — 4 KiB random reads » du nœud générique, à côté de la règle du
-    catalogue (moitié des IOPS d'écriture aléatoire publiées, T13) : choix de l'utilisateur ;
+    catalogue (moitié des IOPS d'écriture aléatoire publiées, T13) : choix de l'utilisateur
+    (amendé le 2026-12-08, T36 : libellé aligné) ;
   - les conditions d'engagement du catalogue et les libellés de régions restent en anglais dans la
     page française, comme les noms que les fournisseurs leur donnent.
+
+## T36 — Nœud générique : les IOPS soutenues se disent en blocs de 4 Kio, comme le catalogue les planifie (2026-12-08)
+
+- Demande de l'utilisateur (2026-12-08, suite de T35) : aligner le libellé des IOPS du nœud
+  générique sur la règle du catalogue.
+- **Constat** : le champ se libellait « Sustained IOPS · 4 KiB random reads », reste de T12, quand le
+  chiffre du catalogue était lu comme des lectures aléatoires. Depuis T13 (étendu par T16 et T19),
+  le catalogue planifie chaque type à la moitié de ses IOPS d'écriture aléatoire publiées (60 000
+  par disque pour les Azure Lsv3 et Lasv3), et le modèle compare ce chiffre à des blocs de 4 Kio lus
+  et écrits (T12). Le libellé décrivait donc autre chose que ce que le champ compte.
+- **Décision** : le nom reste « Sustained IOPS » (« IOPS soutenues »), celui que wellness emploie
+  aussi et que citent `explain.iops` et `ceiling.iops` ; l'unité devient « 4 KiB blocks » (« blocs de
+  4 Kio »). Une infobulle (`generic.iops.title`) et l'aide disent ce que le chiffre compte (les
+  blocs de 4 Kio qu'un nœud lit et écrit au plus chaque seconde) et la règle du catalogue.
+  `interface.md` et `sizing-model.md` le disent de même, dans les deux langues, et les deux
+  commentaires de code qui parlaient de lectures aléatoires sont corrigés.
+- **Inchangé** : aucun calcul, aucun texte de l'API, aucune convention partagée ; la valeur par
+  défaut du nœud générique reste 200 000 IOPS, au-dessus de ce que le catalogue planifie pour
+  les types de 16 vCPU et 128 Gio comparables (110 000 à 165 000, hors Z3) : la baisser changerait
+  les chiffres de l'exemple par défaut, ce qui n'était pas demandé.

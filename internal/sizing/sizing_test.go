@@ -165,7 +165,7 @@ func TestFlashIndexFollowsTheCapacityPlanningGuide(t *testing.T) {
 		t.Errorf("index IOPS = %v, storage = %v", d.IndexIOPS, d.Storage)
 	}
 	e := (Sizing{Nodes: 4, Binding: ByStorage}).Explain(w, d, Amounts{Storage: 1e15, RAM: 1e15, CPU: 1e3, IOPS: 1e6}, h, Layout{RF: 2})
-	if !strings.Contains(e, "32768 sprigs per partition") || strings.Contains(e, "Aerospike Support") {
+	if !strings.Contains(e, "32,768 sprigs per partition") || strings.Contains(e, "Aerospike Support") {
 		t.Errorf("explanation = %q", e)
 	}
 }
@@ -199,7 +199,7 @@ func TestSprigsPerPartitionStayInTheConfigurableRange(t *testing.T) {
 	}
 	w.Objects, h.SprigFill = 1e10, 0.5
 	e := (Sizing{Nodes: 4, Binding: ByStorage}).Explain(w, Detailed(w, h), Amounts{Storage: 1e15, RAM: 1e15, CPU: 1e3, IOPS: 1e6}, h, Layout{RF: 2})
-	if !strings.Contains(e, "131072 sprigs per partition (above 32,768: ask Aerospike Support)") {
+	if !strings.Contains(e, "131,072 sprigs per partition (above 32,768: ask Aerospike Support)") {
 		t.Errorf("explanation = %q", e)
 	}
 }

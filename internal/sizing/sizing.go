@@ -529,7 +529,8 @@ func Detailed(w Workload, h Hypotheses) Detail {
 		sprigs := float64(Partitions) * float64(w.RF) * float64(d.SprigsPerPartition)
 		d.FlashIndex = sprigs * (SprigBlockBytes + SprigRootBytes)
 		d.Sprigs = sprigs * h.SprigRAMBytes
-		// Each read looks its entry up on flash; each replica write reads and writes its block.
+		// Each read looks its entry up on flash; each copy a write stores (RF per write) reads and
+		// writes its block.
 		d.IndexIOPS = w.ReadsPerSec + 2*w.WritesPerSec*float64(w.RF)
 	} else {
 		d.Index = copies * h.IndexBytes

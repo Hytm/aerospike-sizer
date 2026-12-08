@@ -29,7 +29,7 @@ func TestClampsAreNoted(t *testing.T) {
 		"workload.rf":             "Replication factor 10 is above 8, the most copies the sizer plans: sized with 8 copies, so with less storage, index memory and write IO than 10 copies need, and a floor of 9 nodes instead of 11.",
 		"workload.sindex_entries": "Secondary index entries: 2,000,000,000 per record is above 1,000,000,000, the most the sizer accepts: the secondary indexes are sized with 1,000,000,000 entries per record, 2 times fewer than given.",
 		"node.vcpu":               "Generic node vCPU -2 is below 0, the least the sizer accepts: sized with 0.",
-		"hypotheses.growth":       "Growth 20000% is above 10000%, the most the sizer accepts: sized with 10000%.",
+		"hypotheses.growth":       "Growth 20,000% is above 10,000%, the most the sizer accepts: sized with 10,000%.",
 		"hypotheses.storage_fill": "Storage fill 1% is below 5%, the least the sizer accepts: sized with 5%.",
 		"network.azs":             "Availability zones 20 is above 12, the most the sizer accepts: sized with 12.",
 		"network.rates.aws":       "AWS cross-AZ rate -1 $/GB is below 0 $/GB, the least the sizer accepts: sized with 0 $/GB.",

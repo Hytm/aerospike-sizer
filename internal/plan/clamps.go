@@ -114,7 +114,7 @@ var inputs = map[string]input{
 	"hypotheses.index_bytes":               {"Primary index per record copy", sizes},
 	"hypotheses.record_overhead":           {"Record overhead", sizes},
 	"hypotheses.write_overhead":            {"Write-block overhead", shares},
-	"hypotheses.compression":               {"Compression", shares},
+	"hypotheses.compression":               {"Stored share of the records after compression", shares},
 	"hypotheses.defrag_mult":               {"Defrag", unit("×")},
 	"hypotheses.cache_hit":                 {"Reads served by a cache", shares},
 	"hypotheses.storage_fill":              {"Storage fill", shares},
@@ -172,7 +172,7 @@ func shareText(v float64) string {
 	if math.Abs(v) >= 1e13 {
 		return fmt.Sprintf("%.3g%%", v*100)
 	}
-	return units.PctTenth(v)
+	return strings.TrimSuffix(units.Grouped(v*100, 1), ".0") + "%"
 }
 
 // timesText writes how many times a value is above its bound: to the tenth, to the unit from 100,

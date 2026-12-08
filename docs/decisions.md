@@ -986,8 +986,8 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
   fill). »
 - `explain.ram` (`resource`, `demand`, `usable`, `fill`, `rf`, `growth`, `os_reserve_gib`,
   `os_reserve_pct`) : « Memory drives the sizing: {demand} ({parts}; RF{rf}, {growth} growth included),
-  {usable} usable per node ({fill} of RAM after the OS reserve of {os_reserve_gib} or
-  {os_reserve_pct}). »
+  {usable} usable per node ({fill} of RAM after an OS reserve of max({os_reserve_gib},
+  {os_reserve_pct} of RAM)). »
 - `explain.records_in_memory` (`fill`) : « That ceiling weighs the RAM fill of the indexes with the
   {fill} storage fill of the records in memory. »
 - `explain.cpu` (`resource`, `tps`, `growth`, `demand`, `ops_per_vcpu`, `usable`, `fill`) : « CPU drives
@@ -1021,8 +1021,8 @@ de la demande, plafonds et pertes, remarques d'adéquation, notes :
 - `part.writes` (`count`) : « record writes in 4 KiB blocks with defrag {count} »
 - `part.flash_index_io` (`count`) : « flash index blocks {count} »
 - `ceiling.storage` (`fill`) : « {fill} fill »
-- `ceiling.ram` (`fill`, `os_reserve_gib`, `os_reserve_pct`) : « {fill} of RAM after the OS reserve of
-  {os_reserve_gib} or {os_reserve_pct} »
+- `ceiling.ram` (`fill`, `os_reserve_gib`, `os_reserve_pct`) : « {fill} of RAM after an OS reserve of
+  max({os_reserve_gib}, {os_reserve_pct} of RAM) »
 - `ceiling.cpu` (`fill`) : « {fill} CPU »
 - `ceiling.iops` (`fill`) : « {fill} of the sustained IOPS »
 - `loss.node` (aucun argument) : « one node down »
@@ -1460,8 +1460,8 @@ Mêmes conventions que la liste de T22 ; natures nouvelles d'arguments, toutes d
 - `net.no_rack` (`share`) : « No rack-awareness: placement ignores AZ boundaries, so the
   client→master hop of a write, the client→node hop of a read and each of the RF−1 replica writes
   land in another AZ with probability (AZs−1)/AZs = {share}, whatever the client placement. »
-- `net.rack_aware` (`cross_racks`) : « Rack-aware: each write ships one replica to each of the
-  {cross_racks} other rack(s). »
+- `net.rack_aware` (`cross_racks`) : « Rack-aware: each write ships one replica to
+  {cross_racks} other rack(s), one per rack. »
 - `net.extra_copies` (`extra`, `share`) : « Copies beyond one per rack ({extra}) go to random nodes,
   in another AZ {share} of the time. »
 - `net.master_local` (aucun argument) : « Active Rack pins every master on the clients' AZ, so the
